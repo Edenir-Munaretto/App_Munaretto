@@ -14,6 +14,7 @@ import {
   finalizarInspecaoLocal,
   haInspecoesDeOutroUsuario,
   obterInspecaoLocal,
+  prepararPacoteInspecoes,
   registrarFotoLocal,
   removerInspecaoLocalPorServidor,
   salvarRespostaLocal,
@@ -136,7 +137,7 @@ describe('offline de inspeções', () => {
     expect(registro.usuario_id).toBe(7);
   });
 
-  it('sincroniza criação, foto e finalização e limpa a fila local', async () => {
+  it('sincroniza criação, foto e finalização e remove a cópia local', async () => {
     // O fake-indexeddb do jsdom não preserva Blob; o FormData é stubado para
     // evitar o TypeError do append (o upload real é validado no navegador).
     class FormDataFake {
@@ -178,7 +179,7 @@ describe('offline de inspeções', () => {
     await salvarRespostaLocal(registro.id_local, '1.1', 'conforme');
     await salvarRespostaLocal(registro.id_local, '1.2', 'na', 'Não se aplica');
     const arquivo = new File(['foto'], 'evidencia.jpg', { type: 'image/jpeg' });
-    await registrarFotoLocal({
+    const foto = await registrarFotoLocal({
       idLocal: registro.id_local,
       classificacao: '1.2',
       arquivo,
@@ -191,10 +192,9 @@ describe('offline de inspeções', () => {
     expect(resumo.inspecoes).toBe(1);
     expect(resumo.fotos).toBe(1);
 
-    const local = await obterInspecaoLocal(registro.id_local);
-    expect(local.id_servidor).toBe(1);
-    expect(local.codigo).toBe('INS-2026-0001');
-    expect(local.pendente_sync).toBe(false);
+    // Concluída e sincronizada: registro, fotos e cache saem do aparelho.
+    expect(await obterInspecaoLocal(registro.id_local)).toBeNull();
+    expect(await dbGet('insp_fotos', foto.id_local)).toBeUndefined();
 
     const pendentes = await contarPendentesInspecoes();
     expect(pendentes.total).toBe(0);
@@ -254,6 +254,168 @@ describe('offline de inspeções', () => {
       operacoes[0].payload.itens.map((item) => [item.classificacao, item.resposta]),
     );
     expect(respostas).toEqual({ '1.1': 'sim', '1.2': 'nao' });
+  });
+
+  it('mantém a cópia local quando uma foto falha no envio', async () => {
+    class FormDataFake {
+      constructor() { this.campos = {}; }
+
+      append(chave, valor) { this.campos[chave] = valor; }
+
+      get(chave) { return this.campos[chave]; }
+    }
+    vi.stubGlobal('FormData', FormDataFake);
+
+    apiFetch.mockImplementation(async (url, options = {}) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/sincronizar')) {
+        const op = JSON.parse(options.body).operacoes[0];
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            resultados: [
+              { ok: true, id_local: op.id_local, inspecao_id: 1, codigo: 'INS-2026-0001' },
+            ],
+          }),
+        };
+      }
+      if (alvo.includes('/fotos')) {
+        return { ok: false, status: 500, json: async () => ({ detail: 'Falha no upload' }) };
+      }
+      return { ok: false, status: 404, json: async () => null };
+    });
+
+    const registro = await criarInspecaoLocal(formBase());
+    await salvarRespostaLocal(registro.id_local, '1.1', 'conforme');
+    await salvarRespostaLocal(registro.id_local, '1.2', 'na', 'Não se aplica');
+    const arquivo = new File(['foto'], 'evidencia.jpg', { type: 'image/jpeg' });
+    await registrarFotoLocal({ idLocal: registro.id_local, classificacao: '1.2', arquivo });
+    await finalizarInspecaoLocal(registro.id_local);
+
+    const resumo = await sincronizarInspecoes();
+    expect(resumo.falhas).toHaveLength(1);
+    const local = await obterInspecaoLocal(registro.id_local);
+    expect(local).not.toBeNull();
+    expect(local.status).toBe('concluida');
+    expect(local.pendente_sync).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('pacote offline baixa apenas rascunhos e descarta cópias importadas de concluídas', async () => {
+    await dbPut('insp_inspecoes', {
+      id_local: 'srv-42',
+      id_servidor: 42,
+      codigo: 'INS-2026-0042',
+      importada_servidor: true,
+      status: 'concluida',
+      pendente_sync: false,
+      sync_estado: 'sincronizada',
+      usuario_id: 7,
+      itens: [],
+      assinantes: [],
+    });
+    await dbPut('insp_inspecoes', {
+      id_local: 'insp-pendente',
+      id_servidor: null,
+      status: 'concluida',
+      importada_servidor: false,
+      pendente_sync: true,
+      usuario_id: 7,
+      itens: [],
+      assinantes: [],
+    });
+    await dbPut('insp_fotos_cache', {
+      chave: '42:99',
+      inspecao_id: 42,
+      foto_id: 99,
+      blob: new Blob(['foto']),
+      mime_type: 'image/jpeg',
+      em: Date.now(),
+    });
+
+    apiFetch.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ atividades: [], modelos: [], obras: [], funcionarios: [], equipes: [] }),
+        };
+      }
+      if (alvo.includes('/inspecoes/?status=rascunho')) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      return { ok: false, status: 404, json: async () => null };
+    });
+
+    await prepararPacoteInspecoes();
+
+    const urls = apiFetch.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.includes('/inspecoes/?status=rascunho'))).toBe(true);
+    expect(await dbGet('insp_inspecoes', 'srv-42')).toBeUndefined();
+    expect(await dbGet('insp_fotos_cache', '42:99')).toBeUndefined();
+    expect(await dbGet('insp_inspecoes', 'insp-pendente')).toMatchObject({ pendente_sync: true });
+  });
+
+  it('não altera as stores do Modo Campo de O.S.', async () => {
+    class FormDataFake {
+      constructor() { this.campos = {}; }
+
+      append(chave, valor) { this.campos[chave] = valor; }
+
+      get(chave) { return this.campos[chave]; }
+    }
+    vi.stubGlobal('FormData', FormDataFake);
+
+    await dbPut('fila', { id_local: 'op-os-1', os_id: 1, tipo: 'material', status: 'pendente' });
+    await dbPut('fotos', { id_local: 'foto-os-1', os_id: 1, checklist_item_id: 1, status: 'pendente' });
+    await dbPut('os_lista', { os_id: 1, id: 1, codigo: 'OS-1', status: 'aberta' });
+    await dbPut('os', { os_id: 1, id: 1, codigo: 'OS-1', status: 'aberta' });
+
+    apiFetch.mockImplementation(async (url, options = {}) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/sincronizar')) {
+        const op = JSON.parse(options.body).operacoes[0];
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            resultados: [
+              { ok: true, id_local: op.id_local, inspecao_id: 1, codigo: 'INS-2026-0001' },
+            ],
+          }),
+        };
+      }
+      if (alvo.includes('/fotos')) {
+        return { ok: true, status: 201, json: async () => ({ id: 99 }) };
+      }
+      if (alvo.endsWith('/inspecoes/opcoes')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ atividades: [], modelos: [], obras: [], funcionarios: [], equipes: [] }),
+        };
+      }
+      if (alvo.includes('/inspecoes/?status=rascunho')) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      return { ok: false, status: 404, json: async () => null };
+    });
+
+    const registro = await criarInspecaoLocal(formBase());
+    await salvarRespostaLocal(registro.id_local, '1.1', 'conforme');
+    await salvarRespostaLocal(registro.id_local, '1.2', 'na', 'Não se aplica');
+    await finalizarInspecaoLocal(registro.id_local);
+
+    await sincronizarInspecoes();
+    await prepararPacoteInspecoes();
+
+    expect(await dbGet('fila', 'op-os-1')).toMatchObject({ status: 'pendente' });
+    expect(await dbGet('fotos', 'foto-os-1')).toMatchObject({ status: 'pendente' });
+    expect(await dbGet('os_lista', 1)).toMatchObject({ codigo: 'OS-1', status: 'aberta' });
+    expect(await dbGet('os', 1)).toMatchObject({ codigo: 'OS-1', status: 'aberta' });
+    vi.unstubAllGlobals();
   });
 
   it('remove cópia local, fotos e cache de uma inspeção excluída no servidor', async () => {

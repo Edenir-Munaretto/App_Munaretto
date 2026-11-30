@@ -3,7 +3,7 @@
 // O técnico cria uma inspeção local (IndexedDB) já com o snapshot do checklist.
 // A sincronização (./syncInspecoes.js) envia a criação, as respostas, as fotos
 // e a finalização quando houver Wi-Fi. O pacote de consulta baixa atividades,
-// modelos, obras, funcionários, equipes e as inspeções do usuário.
+// modelos, obras, funcionários, equipes e os rascunhos do usuário.
 
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import { dbClearStore, dbDel, dbGet, dbGetAll, dbPut } from './db';
@@ -285,7 +285,7 @@ export async function salvarInspecaoServidor(detalhe) {
 export async function prepararPacoteInspecoes() {
   const [resOpcoes, resLista] = await Promise.all([
     apiFetch(`${API_URL}/inspecoes/opcoes`, { signal: AbortSignal.timeout(45000) }),
-    apiFetch(`${API_URL}/inspecoes/?limit=${LIMITE_LISTA}`, { signal: AbortSignal.timeout(45000) }),
+    apiFetch(`${API_URL}/inspecoes/?status=rascunho&limit=${LIMITE_LISTA}`, { signal: AbortSignal.timeout(45000) }),
   ]);
   if (!resOpcoes.ok) {
     throw new Error(erroDaResposta(await resOpcoes.json().catch(() => null), 'Falha ao baixar as opções de inspeção.'));
@@ -297,21 +297,13 @@ export async function prepararPacoteInspecoes() {
   }
   const lista = await resLista.json();
   const idsServidor = new Set((lista || []).map((linha) => Number(linha.id)));
-  // Poda cópias importadas que saíram da lista do servidor (sem pendência).
+  // O pacote traz apenas rascunhos: poda cópias importadas (sem pendência) que
+  // deixaram de ser rascunho ou saíram do servidor, junto de fotos/cache.
   for (const registro of await dbGetAll('insp_inspecoes')) {
     if (!registro.importada_servidor || registro.pendente_sync || registro.id_servidor == null) continue;
     if (idsServidor.has(Number(registro.id_servidor))) continue;
-    for (const cache of await dbGetAll('insp_fotos_cache')) {
-      if (String(cache.chave).startsWith(`${registro.id_servidor}:`)) {
-        const url = _urlsCache.get(cache.chave);
-        if (url) {
-          _urlsCache.delete(cache.chave);
-          try { URL.revokeObjectURL(url); } catch { /* noop */ }
-        }
-        await dbDel('insp_fotos_cache', cache.chave);
-      }
-    }
-    await dbDel('insp_inspecoes', registro.id_local);
+    await _removerInspecaoLocal(registro.id_local);
+    await _removerCacheFotosDaInspecao(registro.id_servidor);
   }
   let importadas = 0;
   for (const linha of (lista || []).slice(0, LIMITE_LISTA)) {

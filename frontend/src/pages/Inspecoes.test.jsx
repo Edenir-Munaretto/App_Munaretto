@@ -17,9 +17,22 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const resposta = (json) => ({ ok: true, status: 200, json: async () => json });
 
+const OPCOES_VAZIAS = {
+  atividades: [], modelos: [], obras: [], funcionarios: [], equipes: [],
+};
+
 describe('Inspecoes', () => {
   let container;
   let root;
+
+  const esperarTexto = async (texto) => {
+    for (let i = 0; i < 40 && !container.textContent.includes(texto); i += 1) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    }
+  };
+
+  const botaoPorTexto = (texto) => Array.from(container.querySelectorAll('button'))
+    .find((botao) => botao.textContent.trim() === texto);
 
   beforeEach(async () => {
     await limparTudoLocal();
@@ -157,5 +170,208 @@ describe('Inspecoes', () => {
     }
     expect(container.textContent).not.toContain('INS-2026-0042');
     expect(await dbGet('insp_inspecoes', 'insp-local-1')).toBeUndefined();
+  });
+
+  it('modo campo mostra abertas/pendentes e oculta concluídas e canceladas', async () => {
+    const rascunho = {
+      id: 1,
+      codigo: 'INS-2026-0001',
+      usuario_id: 7,
+      status: 'rascunho',
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_id: 1,
+      modelo_nome: 'Inspeção de Segurança',
+      local_inspecao: 'Obra Norte',
+      data_inspecao: '2026-11-27',
+      inspetor_nome: 'Técnico',
+      created_at: '2026-11-27T10:00:00Z',
+    };
+    const concluida = { ...rascunho, id: 2, codigo: 'INS-2026-0002', status: 'concluida' };
+    const cancelada = { ...rascunho, id: 3, codigo: 'INS-2026-0003', status: 'cancelada' };
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([rascunho]);
+      if (alvo.endsWith('/inspecoes/')) return resposta([rascunho, concluida, cancelada]);
+      if (alvo.endsWith('/inspecoes/1')) {
+        return resposta({ inspecao: rascunho, itens: [], assinantes: [] });
+      }
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{ id: 7, nome: 'Técnico', permissoes: ['inspecoes_campo'] }}
+        />,
+      );
+    });
+    await esperarTexto('INS-2026-0001');
+
+    expect(container.textContent).toContain('INS-2026-0001');
+    expect(container.textContent).not.toContain('INS-2026-0002');
+    expect(container.textContent).not.toContain('INS-2026-0003');
+    expect(container.textContent).toContain('Abertas e pendentes');
+    expect(container.textContent).not.toContain('Canceladas');
+    const urls = apiFetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.includes('/inspecoes/?status=rascunho'))).toBe(true);
+  });
+
+  it('modo campo mantém concluídas pendentes de envio visíveis', async () => {
+    const base = {
+      usuario_id: 7,
+      status: 'concluida',
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_nome: 'Inspeção de Segurança',
+      data_inspecao: '2026-11-27',
+      inspetor_nome: 'Técnico',
+      itens: [],
+      assinantes: [],
+      criado_em: '2026-11-27T10:00:00Z',
+      atualizado_em: '2026-11-27T10:00:00Z',
+    };
+    await dbPut('insp_inspecoes', {
+      ...base,
+      id_local: 'insp-pendente-1',
+      id_servidor: null,
+      codigo: null,
+      pendente_sync: true,
+      sync_erro: null,
+      local_inspecao: 'Obra Pendente',
+    });
+    await dbPut('insp_inspecoes', {
+      ...base,
+      id_local: 'insp-erro-1',
+      id_servidor: 8,
+      codigo: 'INS-2026-0008',
+      pendente_sync: true,
+      sync_erro: 'Falha de rede',
+      local_inspecao: 'Obra com Erro',
+    });
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.endsWith('/inspecoes/')) return resposta([]);
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{ id: 7, nome: 'Técnico', permissoes: ['inspecoes_campo'] }}
+        />,
+      );
+    });
+    await esperarTexto('Obra Pendente');
+
+    expect(container.textContent).toContain('Obra Pendente');
+    expect(container.textContent).toContain('Não sincronizada');
+    expect(container.textContent).toContain('Obra com Erro');
+    expect(container.textContent).toContain('Erro de envio');
+    expect(container.textContent).toContain('Falha de rede');
+  });
+
+  it('modo campo abre rascunho sincronizado com edição liberada', async () => {
+    const rascunho = {
+      id: 1,
+      codigo: 'INS-2026-0001',
+      usuario_id: 7,
+      status: 'rascunho',
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_id: 1,
+      modelo_nome: 'Inspeção de Segurança',
+      tipo_resposta: 'conforme_nao_conforme_na',
+      local_inspecao: 'Obra Norte',
+      data_inspecao: '2026-11-27',
+      iniciada_em: '2026-11-27T10:00:00Z',
+      inspetor_nome: 'Técnico',
+      created_at: '2026-11-27T10:00:00Z',
+    };
+    const detalhe = {
+      inspecao: rascunho,
+      itens: [
+        {
+          id: 11,
+          origem_item_id: 'item-1',
+          grupo_ordem: 1,
+          grupo_nome: 'Verificações',
+          ordem: 1,
+          classificacao: '1.1',
+          pergunta: 'EPIs conferidos?',
+          exige_foto: false,
+          resposta: null,
+          fotos: [],
+        },
+      ],
+      assinantes: [],
+    };
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.endsWith('/inspecoes/')) return resposta([rascunho]);
+      if (alvo.endsWith('/inspecoes/1')) return resposta(detalhe);
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{ id: 7, nome: 'Técnico', permissoes: ['inspecoes_campo'] }}
+        />,
+      );
+    });
+    await esperarTexto('INS-2026-0001');
+    await act(async () => { botaoPorTexto('Abrir').click(); });
+    await esperarTexto('Finalizar inspeção');
+
+    const botaoConforme = botaoPorTexto('Conforme');
+    expect(botaoConforme).toBeTruthy();
+    expect(botaoConforme.disabled).toBe(false);
+  });
+
+  it('gestor continua vendo concluídas e canceladas', async () => {
+    const base = {
+      usuario_id: 7,
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_id: 1,
+      modelo_nome: 'Inspeção de Segurança',
+      local_inspecao: 'Obra Centro',
+      data_inspecao: '2026-11-27',
+      inspetor_nome: 'Gestor',
+      created_at: '2026-11-27T10:00:00Z',
+    };
+    const concluida = { ...base, id: 2, codigo: 'INS-2026-0002', status: 'concluida' };
+    const cancelada = { ...base, id: 3, codigo: 'INS-2026-0003', status: 'cancelada' };
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.endsWith('/inspecoes/')) return resposta([concluida, cancelada]);
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{ id: 7, nome: 'Gestor', permissoes: ['inspecoes'] }}
+        />,
+      );
+    });
+    await esperarTexto('INS-2026-0002');
+
+    expect(container.textContent).toContain('INS-2026-0002');
+    expect(container.textContent).toContain('INS-2026-0003');
+    expect(container.textContent).toContain('Canceladas');
+    const urls = apiFetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.includes('status=rascunho'))).toBe(false);
   });
 });

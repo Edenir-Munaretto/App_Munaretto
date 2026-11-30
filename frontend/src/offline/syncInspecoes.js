@@ -17,6 +17,7 @@ import {
   marcarFotoEnviada,
   marcarFotoErro,
   marcarInspecaoSincronizada,
+  removerInspecaoLocalPorServidor,
   salvarErroSync,
 } from './inspecoes';
 
@@ -275,7 +276,13 @@ async function processarInspecao(registroInicial, dispositivo, resumo, onProgres
   const mudou = Boolean(
     atual?.atualizado_em && versaoInicial && atual.atualizado_em !== versaoInicial,
   );
-  await marcarInspecaoSincronizada(registro.id_local, { idServidor, manterPendente: mudou });
+  if (registro.status === 'concluida' && !mudou) {
+    // Concluída e sincronizada: a cópia local (registro, fotos e cache) não é
+    // mais necessária no aparelho; o gestor continua vendo tudo no servidor.
+    await removerInspecaoLocalPorServidor(idServidor);
+  } else {
+    await marcarInspecaoSincronizada(registro.id_local, { idServidor, manterPendente: mudou });
+  }
   onProgress?.(resumo);
 }
 

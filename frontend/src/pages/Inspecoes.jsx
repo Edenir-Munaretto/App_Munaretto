@@ -392,9 +392,18 @@ export default function Inspecoes({ usuarioAtual }) {
     });
   }, [listaServidor, listaLocal]);
 
+  // Modo campo: só permanecem visíveis as inspeções abertas ou pendentes de
+  // envio. Concluídas sincronizadas e canceladas ficam apenas com o gestor.
+  const inspecoesVisiveis = useMemo(
+    () => (gestor
+      ? todos
+      : todos.filter((item) => item.status === 'rascunho' || item.pendente_sync || item.sync_erro)),
+    [gestor, todos],
+  );
+
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    return todos.filter((item) => {
+    return inspecoesVisiveis.filter((item) => {
       if (filtroStatus !== 'todos' && item.status !== filtroStatus) return false;
       if (filtroObra && String(item.obra_id) !== String(filtroObra)) return false;
       if (filtroAtividade && String(item.atividade_id) !== String(filtroAtividade)) return false;
@@ -403,15 +412,15 @@ export default function Inspecoes({ usuarioAtual }) {
         .filter(Boolean)
         .some((valor) => String(valor).toLowerCase().includes(termo));
     });
-  }, [todos, busca, filtroStatus, filtroObra, filtroAtividade]);
+  }, [inspecoesVisiveis, busca, filtroStatus, filtroObra, filtroAtividade]);
 
   const {
     setPaginaAtual, totalPaginas, paginaAtualSegura, itensPagina,
   } = usePaginacao(filtrados, 20, [busca, filtroObra, filtroAtividade, filtroStatus]);
 
-  const total = todos.length;
-  const rascunhos = todos.filter((i) => i.status === 'rascunho').length;
-  const concluidas = todos.filter((i) => i.status === 'concluida').length;
+  const total = inspecoesVisiveis.length;
+  const rascunhos = inspecoesVisiveis.filter((i) => i.status === 'rascunho').length;
+  const concluidas = inspecoesVisiveis.filter((i) => i.status === 'concluida').length;
   const podeEditar = (item) => item.status === 'rascunho'
     && (Number(item.usuario_id) === Number(usuarioAtual?.id) || !item.usuario_id);
 
@@ -570,10 +579,10 @@ export default function Inspecoes({ usuarioAtual }) {
                 {opcoes.atividades.map((atividade) => <option key={atividade.id} value={atividade.id}>{atividade.nome}</option>)}
               </select>
               <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className={CLASSE_INPUT}>
-                <option value="todos">Todos os status</option>
+                <option value="todos">{gestor ? 'Todos os status' : 'Abertas e pendentes'}</option>
                 <option value="rascunho">Rascunhos</option>
-                <option value="concluida">Concluídas</option>
-                <option value="cancelada">Canceladas</option>
+                <option value="concluida">{gestor ? 'Concluídas' : 'Concluídas (pendentes de envio)'}</option>
+                {gestor && <option value="cancelada">Canceladas</option>}
               </select>
               {(busca || filtroObra || filtroAtividade || filtroStatus !== 'todos') && (
                 <button
