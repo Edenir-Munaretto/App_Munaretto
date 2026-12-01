@@ -19,6 +19,11 @@ export const ROTULOS_TIPO_RESPOSTA = {
   sim_nao_na: 'Sim / Não / N/A',
 };
 
+export const OPCOES_ORIENTACOES_PDF = [
+  { valor: '', rotulo: 'Nenhuma (usar o texto)' },
+  { valor: 'tacografo_disco', rotulo: 'Disco de Tacógrafo (página exata do modelo)' },
+];
+
 export const RESPOSTAS_POR_TIPO = {
   conforme_nao_conforme_na: [
     { valor: 'conforme', rotulo: 'Conforme', tom: 'positivo' },

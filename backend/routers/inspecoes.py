@@ -52,6 +52,7 @@ TAMANHO_MAXIMO_FOTO_BYTES = 15 * 1024 * 1024
 VALIDADE_PRESIGNED_SEGUNDOS = 15 * 60
 TETO_FOTOS_PDF_BYTES = 60 * 1024 * 1024
 STATUS_VALIDOS = {"rascunho", "concluida", "cancelada"}
+ORIENTACOES_PDF_VALIDAS = {"tacografo_disco"}
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +114,7 @@ class ModeloIn(BaseModel):
     )
     tipo_servico: str | None = Field(None, max_length=255)
     instrucoes: str | None = Field(None, max_length=20000)
+    orientacoes_pdf: str | None = Field(None, max_length=120)
     ativo: bool = True
     grupos: list[ModeloGrupoIn] = Field(default_factory=list)
 
@@ -144,6 +146,18 @@ class ModeloIn(BaseModel):
         if isinstance(valor, str):
             return valor.strip() or None
         return valor
+
+    @field_validator("orientacoes_pdf")
+    @classmethod
+    def _validar_orientacoes_pdf(cls, valor):
+        if valor is None:
+            return None
+        chave = str(valor).strip()
+        if not chave:
+            return None
+        if chave not in ORIENTACOES_PDF_VALIDAS:
+            raise ValueError("Página de orientações inválida.")
+        return chave
 
 
 class AssinanteIn(BaseModel):
@@ -712,6 +726,7 @@ def criar_modelo(payload: ModeloIn, db=Depends(get_supabase)):
                 "tipo_resposta": payload.tipo_resposta,
                 "tipo_servico": payload.tipo_servico,
                 "instrucoes": payload.instrucoes,
+                "orientacoes_pdf": payload.orientacoes_pdf,
                 "ativo": payload.ativo,
             }
         ).execute()
@@ -746,6 +761,7 @@ def atualizar_modelo(modelo_id: int, payload: ModeloIn, db=Depends(get_supabase)
                 "tipo_resposta": payload.tipo_resposta,
                 "tipo_servico": payload.tipo_servico,
                 "instrucoes": payload.instrucoes,
+                "orientacoes_pdf": payload.orientacoes_pdf,
                 "ativo": payload.ativo,
             }
         ).eq("id", modelo_id).execute()
@@ -822,10 +838,11 @@ def listar_inspecoes(
         if fim:
             query = query.lte("data_inspecao", fim.isoformat())
         linhas = query.order("id", desc=True).limit(500).execute().data or []
-        # A lista não precisa carregar o texto das orientações (pode ser longo
-        # e é usado apenas no detalhe/PDF).
+        # A lista não precisa carregar o texto/página de orientações (usados
+        # apenas no detalhe/PDF).
         for linha in linhas:
             linha.pop("instrucoes", None)
+            linha.pop("orientacoes_pdf", None)
         return _lista_com_obras(db, linhas)
     except HTTPException:
         raise

@@ -5,6 +5,7 @@ identificação da inspeção (incluindo os campos da tela inicial), tabela de
 respostas agrupada, fotos com data/hora/GPS e bloco de assinaturas.
 """
 
+import contextlib
 import logging
 import os
 import tempfile
@@ -18,6 +19,16 @@ logger = logging.getLogger(__name__)
 
 LARGURA_PAGINA = 210  # A4
 MARGEM = 10
+
+# Páginas prontas de orientações (mesmo layout do modelo em papel, com imagens).
+PASTA_TEMPLATES_INSPECAO = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "templates",
+    "inspecoes",
+)
+ORIENTACOES_PDF = {
+    "tacografo_disco": os.path.join(PASTA_TEMPLATES_INSPECAO, "orientacoes_tacografo.pdf"),
+}
 
 ROTULOS_STATUS = {
     "rascunho": "Rascunho",
@@ -715,6 +726,36 @@ def _pagina_orientacoes(pdf: _PdfInspecao, inspecao: dict):
     pdf.set_text_color(15, 23, 42)
 
 
+def _caminho_orientacoes_pdf(chave) -> str | None:
+    """Caminho da página pronta de orientações, se a chave existir e o arquivo estiver disponível."""
+    if not chave:
+        return None
+    caminho = ORIENTACOES_PDF.get(str(chave).strip())
+    if not caminho or not os.path.exists(caminho):
+        return None
+    return caminho
+
+
+def _anexar_pagina_pdf(caminho_relatorio: str, caminho_pagina: str) -> str:
+    """Anexa uma página PDF pronta ao final do relatório (texto, imagens e layout originais)."""
+    import pymupdf
+
+    destino = _novo_caminho_temp("inspecao_orientacoes_")
+    try:
+        with pymupdf.open(caminho_relatorio) as relatorio, pymupdf.open(caminho_pagina) as pagina:
+            relatorio.insert_pdf(pagina)
+            relatorio.save(destino, garbage=4, deflate=True)
+    except Exception:
+        logger.exception("Erro ao anexar a página de orientações ao PDF da inspeção")
+        with contextlib.suppress(OSError):
+            os.remove(destino)
+        return caminho_relatorio
+
+    with contextlib.suppress(OSError):
+        os.remove(caminho_relatorio)
+    return destino
+
+
 def gerar_pdf_inspecao(
     inspecao: dict,
     itens: list[dict],
@@ -736,9 +777,13 @@ def gerar_pdf_inspecao(
         inspecao.get("tipo_resposta"),
     )
     _assinaturas(pdf, inspecao, assinantes or [])
-    _pagina_orientacoes(pdf, inspecao)
+    caminho_orientacoes = _caminho_orientacoes_pdf(inspecao.get("orientacoes_pdf"))
+    if caminho_orientacoes is None:
+        _pagina_orientacoes(pdf, inspecao)
 
     caminho = _novo_caminho_temp("inspecao_")
     pdf.output(caminho)
+    if caminho_orientacoes is not None:
+        caminho = _anexar_pagina_pdf(caminho, caminho_orientacoes)
     return caminho
 

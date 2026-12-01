@@ -1457,6 +1457,8 @@ CREATE TABLE IF NOT EXISTS inspecao_modelos (
     tipo_servico VARCHAR(255),
     -- Orientação de segurança exibida como última página do PDF (opcional).
     instrucoes TEXT,
+    -- Página pronta de orientações (ex.: tacografo_disco) anexada ao PDF.
+    orientacoes_pdf VARCHAR(120),
     ativo BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -1468,6 +1470,8 @@ ALTER TABLE IF EXISTS inspecao_modelos
     ADD COLUMN IF NOT EXISTS tipo_servico VARCHAR(255);
 ALTER TABLE IF EXISTS inspecao_modelos
     ADD COLUMN IF NOT EXISTS instrucoes TEXT;
+ALTER TABLE IF EXISTS inspecao_modelos
+    ADD COLUMN IF NOT EXISTS orientacoes_pdf VARCHAR(120);
 
 DO $$
 BEGIN
@@ -1514,6 +1518,8 @@ CREATE TABLE IF NOT EXISTS inspecoes (
     tipo_servico VARCHAR(255),
     -- Snapshot das orientações do modelo (última página do PDF).
     instrucoes TEXT,
+    -- Snapshot da página pronta de orientações anexada ao PDF.
+    orientacoes_pdf VARCHAR(120),
     obra_id INTEGER REFERENCES obras(id) ON DELETE SET NULL,
     -- Criador/dono no dispositivo (controle de acesso do técnico).
     usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -1589,6 +1595,8 @@ ALTER TABLE IF EXISTS inspecoes
     ADD COLUMN IF NOT EXISTS tipo_servico VARCHAR(255);
 ALTER TABLE IF EXISTS inspecoes
     ADD COLUMN IF NOT EXISTS instrucoes TEXT;
+ALTER TABLE IF EXISTS inspecoes
+    ADD COLUMN IF NOT EXISTS orientacoes_pdf VARCHAR(120);
 
 DO $$
 BEGIN
@@ -1857,9 +1865,16 @@ BEGIN
          LIMIT 1;
     END IF;
 
+    IF v_modelo_id IS NOT NULL THEN
+        UPDATE inspecao_modelos
+           SET orientacoes_pdf = 'tacografo_disco'
+         WHERE id = v_modelo_id
+           AND (orientacoes_pdf IS NULL OR orientacoes_pdf = '');
+    END IF;
+
     IF v_atividade_id IS NOT NULL AND v_modelo_id IS NULL THEN
     INSERT INTO inspecao_modelos
-        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, ativo)
+        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, orientacoes_pdf, ativo)
     VALUES
         (v_atividade_id,
          'Inspeção de Segurança - Disco de Tacógrafo',
@@ -1872,6 +1887,7 @@ BEGIN
 - Nele, ficam registradas importantes informações, que são aceitas legalmente como prova em caso de acidente. Uma vez gravados os dados não podem ser alterados e caso haja a tentativa de burlar é facilmente identificado.
 - Manter com fita de impressão alimentada, no caso dos digitais.
 - O tacógrafo é um equipamento importante para o controle e a segurança da operação. Sua conservação e funcionamento adequado são responsabilidades que contribuem para a prevenção de acidentes e o cumprimento da legislação de trânsito.',
+         'tacografo_disco',
          TRUE)
     RETURNING id INTO v_modelo_id;
 

@@ -15,7 +15,9 @@
 - **Tipo de serviço** é um campo separado no modelo, copiado para a inspeção e
   exibido no PDF (ex.: “Guindauto”).
 - **Orientações de segurança** são um texto opcional por modelo, copiado como
-  snapshot para a inspeção e exibido como última página do PDF.
+  snapshot para a inspeção e exibido como última página do PDF. O modelo também
+  pode apontar para uma **página pronta** (`orientacoes_pdf`), que é anexada
+  exatamente como no modelo em papel (inclusive imagens); sem ela, vale o texto.
 - **Funcionário** e **Equipe inspecionada** são opcionais; **Veículo** e
   **Setor** são texto livre. **Obra** é opcional (quando vinculada, entra na
   contagem do Painel da Obra).
@@ -34,10 +36,11 @@
 ## Banco (schema.sql)
 
 - `inspecao_atividades`, `inspecao_modelos` (`tipo_resposta`, `tipo_servico`,
-  `instrucoes`), `inspecao_modelo_grupos`, `inspecao_modelo_itens`;
-- `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`/`instrucoes`),
-  `inspecao_itens`, `inspecao_respostas` (aceita C/NC/NA e Sim/Não/N/A),
-  `inspecao_fotos`, `inspecao_assinantes`;
+  `instrucoes`, `orientacoes_pdf`), `inspecao_modelo_grupos`,
+  `inspecao_modelo_itens`;
+- `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`/`instrucoes`/
+  `orientacoes_pdf`), `inspecao_itens`, `inspecao_respostas` (aceita C/NC/NA e
+  Sim/Não/N/A), `inspecao_fotos`, `inspecao_assinantes`;
 - `inspecao_sync_ops` (idempotência por `dispositivo + id_local`).
 
 Rode o `backend/schema.sql` no Supabase antes do deploy do backend novo. A
@@ -74,8 +77,8 @@ de pelo menos uma evidência (exceto N/A).
 - **Lista:** filtros (obra, atividade, status, busca), status de sincronização,
   PDF, exclusão de rascunhos.
 - **Modelos e atividades:** cadastro de grupos, perguntas, classificação,
-  formato de resposta, tipo de serviço, instruções da última página do PDF e
-  item que exige foto.
+  formato de resposta, tipo de serviço, instruções da última página do PDF,
+  página pronta de orientações (ex.: Tacógrafo) e item que exige foto.
 - **Offline:** stores `insp_*` no IndexedDB (`munaretto-campo`, v5), pacote de
   consulta, cache de fotos e modal de pendências.
 - **Painel da Obra:** card com inspeções concluídas/total da obra.

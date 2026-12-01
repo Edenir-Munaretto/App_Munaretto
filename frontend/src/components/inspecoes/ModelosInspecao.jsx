@@ -5,7 +5,7 @@ import {
 import { API_URL, apiFetch, erroDaResposta } from '../../api';
 import { lerOpcoesLocais } from '../../offline/inspecoes';
 import ModalConfirmacao from '../ModalConfirmacao';
-import { ROTULOS_TIPO_RESPOSTA, TIPO_RESPOSTA_PADRAO } from './comum';
+import { ROTULOS_TIPO_RESPOSTA, TIPO_RESPOSTA_PADRAO, OPCOES_ORIENTACOES_PDF } from './comum';
 
 const CLASSE_INPUT =
   'w-full min-h-10 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100';
@@ -17,6 +17,7 @@ function novoModeloEditor() {
     nome: '',
     descricao: '',
     instrucoes: '',
+    orientacoes_pdf: '',
     tipo_resposta: TIPO_RESPOSTA_PADRAO,
     tipo_servico: '',
     ativo: true,
@@ -47,6 +48,7 @@ function modeloParaEditor(modelo, grupos = [], itens = []) {
     nome: modelo?.nome || '',
     descricao: modelo?.descricao || '',
     instrucoes: modelo?.instrucoes || '',
+    orientacoes_pdf: modelo?.orientacoes_pdf || '',
     tipo_resposta: modelo?.tipo_resposta || TIPO_RESPOSTA_PADRAO,
     tipo_servico: modelo?.tipo_servico || '',
     ativo: modelo?.ativo !== false,
@@ -286,6 +288,7 @@ export default function ModelosInspecao({ online, mostrarToast, onAtualizar }) {
           nome: editor.nome.trim(),
           descricao: editor.descricao?.trim() || null,
           instrucoes: editor.instrucoes?.trim() || null,
+          orientacoes_pdf: editor.orientacoes_pdf || null,
           tipo_resposta: editor.tipo_resposta || TIPO_RESPOSTA_PADRAO,
           tipo_servico: editor.tipo_servico?.trim() || null,
           ativo: !!editor.ativo,
@@ -518,6 +521,23 @@ export default function ModelosInspecao({ online, mostrarToast, onAtualizar }) {
                 />
                 <span className="mt-1 block text-[10px] text-slate-400">
                   A primeira linha vira o subtítulo da última página do PDF. Use &quot;- &quot; no início para marcadores.
+                </span>
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-600">Página de orientações do PDF</span>
+                <select
+                  value={editor.orientacoes_pdf || ''}
+                  onChange={(e) => setEditor({ ...editor, orientacoes_pdf: e.target.value })}
+                  className={CLASSE_INPUT}
+                >
+                  {OPCOES_ORIENTACOES_PDF.map((opcao) => (
+                    <option key={opcao.valor} value={opcao.valor}>{opcao.rotulo}</option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-[10px] text-slate-400">
+                  {editor.orientacoes_pdf
+                    ? 'A última página do PDF será a página exata do modelo, com imagens; o texto acima fica como fallback.'
+                    : 'Sem página pronta, o texto acima é usado como última página do PDF.'}
                 </span>
               </label>
               <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">

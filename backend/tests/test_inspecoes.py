@@ -137,6 +137,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
             "atividade_id": atividade_id,
             "nome": "Inspeção Ambiental",
             "instrucoes": "Orientações de teste",
+            "orientacoes_pdf": "tacografo_disco",
             "grupos": [
                 {
                     "ordem": 1,
@@ -159,6 +160,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
     modelo = resp.json()
     assert modelo["modelo"]["nome"] == "Inspeção Ambiental"
     assert modelo["modelo"]["instrucoes"] == "Orientações de teste"
+    assert modelo["modelo"]["orientacoes_pdf"] == "tacografo_disco"
     assert modelo["itens"][0]["pergunta"] == "Resíduos segregados?"
 
 
@@ -349,22 +351,22 @@ def test_criacao_exige_local(inspecoes_campo_client, db_fake, campo):
     assert resp.status_code == 422
 
 
-def _seed_modelo_sim_nao(db_fake):
-    db_fake._dados["inspecao_modelos"].append(
-        {
-            "id": 2,
-            "atividade_id": 1,
-            "nome": "Inspeção de Segurança do Caminhão Guindauto",
-            "ativo": True,
-            "descricao": "Checklist do SESMT",
-            "tipo_resposta": "sim_nao_na",
-            "tipo_servico": "Guindauto",
-            "instrucoes": (
-                "Tacógrafo\n\n"
-                "- O aparelho registra a velocidade e a distância percorrida."
-            ),
-        }
-    )
+def _seed_modelo_sim_nao(db_fake, **extras):
+    modelo = {
+        "id": 2,
+        "atividade_id": 1,
+        "nome": "Inspeção de Segurança do Caminhão Guindauto",
+        "ativo": True,
+        "descricao": "Checklist do SESMT",
+        "tipo_resposta": "sim_nao_na",
+        "tipo_servico": "Guindauto",
+        "instrucoes": (
+            "Tacógrafo\n\n"
+            "- O aparelho registra a velocidade e a distância percorrida."
+        ),
+    }
+    modelo.update(extras)
+    db_fake._dados["inspecao_modelos"].append(modelo)
     db_fake._dados["inspecao_modelo_grupos"].append(
         {"id": 2, "modelo_id": 2, "ordem": 1, "nome": "Guindauto"}
     )
@@ -450,6 +452,35 @@ def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(
     texto_ultima = doc[-1].get_text().replace("\n", " ")
     assert "ORIENTAÇÕES DE SEGURANÇA" in texto_ultima
     assert "O aparelho registra" in texto_ultima
+
+
+def test_pdf_anexa_pagina_exata_de_orientacoes_do_modelo(inspecoes_campo_client, db_fake):
+    import pymupdf
+
+    _seed_base(db_fake)
+    _seed_modelo_sim_nao(db_fake, orientacoes_pdf="tacografo_disco")
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(modelo_id=2),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["inspecao"]["orientacoes_pdf"] == "tacografo_disco"
+    inspecao_id = resp.json()["inspecao"]["id"]
+
+    resp = inspecoes_campo_client.get(f"/api/inspecoes/{inspecao_id}/pdf")
+    assert resp.status_code == 200, resp.text
+    doc = pymupdf.open(stream=resp.content, filetype="pdf")
+    try:
+        ultima = doc[-1]
+        texto_ultima = ultima.get_text().replace("\n", " ")
+        assert "Orientação de Segurança" in texto_ultima
+        assert "TACÓGRAFOS" in texto_ultima
+        assert len(ultima.get_images(full=True)) >= 3
+        assert "ORIENTAÇÕES DE SEGURANÇA" not in "\n".join(
+            pagina.get_text() for pagina in doc
+        )
+    finally:
+        doc.close()
 
 
 def test_pdf_limita_seis_fotos_por_pagina_e_mantem_ordem_das_secoes():

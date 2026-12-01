@@ -3,15 +3,22 @@
 -- Idempotente: pode ser executado mais de uma vez sem erro.
 -- Aplicar no SQL Editor do Supabase ANTES do deploy do backend.
 --
--- 1) Adiciona a coluna `instrucoes` nos modelos e nas inspeções (snapshot).
--- 2) Cria o modelo com o checklist Sim/Não/N/A e o texto da última página.
---    Se o modelo já existir, nada é sobrescrito.
+-- 1) Adiciona as colunas `instrucoes` e `orientacoes_pdf` nos modelos e nas
+--    inspeções (snapshot).
+-- 2) Cria o modelo com o checklist Sim/Não/N/A e a página exata de orientações.
+--    Se o modelo já existir, só preenche `orientacoes_pdf` quando estiver vazio.
 
 ALTER TABLE IF EXISTS inspecao_modelos
     ADD COLUMN IF NOT EXISTS instrucoes TEXT;
 
+ALTER TABLE IF EXISTS inspecao_modelos
+    ADD COLUMN IF NOT EXISTS orientacoes_pdf VARCHAR(120);
+
 ALTER TABLE IF EXISTS inspecoes
     ADD COLUMN IF NOT EXISTS instrucoes TEXT;
+
+ALTER TABLE IF EXISTS inspecoes
+    ADD COLUMN IF NOT EXISTS orientacoes_pdf VARCHAR(120);
 
 DO $$
 DECLARE
@@ -28,9 +35,16 @@ BEGIN
          LIMIT 1;
     END IF;
 
+    IF v_modelo_id IS NOT NULL THEN
+        UPDATE inspecao_modelos
+           SET orientacoes_pdf = 'tacografo_disco'
+         WHERE id = v_modelo_id
+           AND (orientacoes_pdf IS NULL OR orientacoes_pdf = '');
+    END IF;
+
     IF v_atividade_id IS NOT NULL AND v_modelo_id IS NULL THEN
     INSERT INTO inspecao_modelos
-        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, ativo)
+        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, orientacoes_pdf, ativo)
     VALUES
         (v_atividade_id,
          'Inspeção de Segurança - Disco de Tacógrafo',
@@ -43,6 +57,7 @@ BEGIN
 - Nele, ficam registradas importantes informações, que são aceitas legalmente como prova em caso de acidente. Uma vez gravados os dados não podem ser alterados e caso haja a tentativa de burlar é facilmente identificado.
 - Manter com fita de impressão alimentada, no caso dos digitais.
 - O tacógrafo é um equipamento importante para o controle e a segurança da operação. Sua conservação e funcionamento adequado são responsabilidades que contribuem para a prevenção de acidentes e o cumprimento da legislação de trânsito.',
+         'tacografo_disco',
          TRUE)
     RETURNING id INTO v_modelo_id;
 

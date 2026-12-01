@@ -468,6 +468,7 @@ def criar_inspecao(
         "tipo_resposta": tipo_resposta,
         "tipo_servico": tipo_servico,
         "instrucoes": (str(modelo.get("instrucoes") or "").strip() or None),
+        "orientacoes_pdf": (str(modelo.get("orientacoes_pdf") or "").strip() or None),
         "obra_id": obra.get("id") if obra else None,
         "usuario_id": usuario.id,
         "inspetor_usuario_id": usuario.id,
