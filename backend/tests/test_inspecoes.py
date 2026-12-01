@@ -559,6 +559,9 @@ def test_pdf_limita_seis_fotos_por_pagina_e_mantem_ordem_das_secoes():
         indice_fotos = next(i for i, texto in enumerate(textos) if "EVIDÊNCIAS FOTOGRÁFICAS" in texto)
         indice_assinaturas = next(i for i, texto in enumerate(textos) if "ASSINATURAS" in texto)
         assert indice_observacoes <= indice_fotos <= indice_assinaturas
+        assert "João Técnico" in textos[0]
+        assert "RESPONSÁVEL EMPRESA" in textos[indice_assinaturas]
+        assert "João Técnico" not in textos[indice_assinaturas]
     finally:
         if doc is not None:
             doc.close()

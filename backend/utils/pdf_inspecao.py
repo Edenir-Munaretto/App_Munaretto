@@ -624,7 +624,7 @@ def _assinaturas(pdf: _PdfInspecao, inspecao: dict, assinantes: list[dict]):
 
     primarios = [
         ("TÉCNICO DE SEGURANÇA DO TRABALHO", inspecao.get("inspetor_nome")),
-        ("RESPONSÁVEL EMPRESA", inspecao.get("encarregado")),
+        ("RESPONSÁVEL EMPRESA", None),
     ]
     larg = (LARGURA_PAGINA - 2 * MARGEM) / 2 - 5
     y = pdf.get_y() + 2
