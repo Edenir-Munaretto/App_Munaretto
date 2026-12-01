@@ -48,9 +48,11 @@ atividade “Segurança” é criada de forma idempotente. O schema também cria
 ainda não existir, o modelo **“Inspeção de Segurança do Caminhão Guindauto”**
 com 6 grupos e 32 itens (formato Sim/Não/N/A, tipo de serviço Guindauto), o
 modelo **“Inspeção de Segurança - Disco de Tacógrafo”** com 7 itens e a página
-de orientações, e o modelo **“Inspeção de Segurança do Sistema de Escalada em
-Altura”** com 16 itens e a página exata de orientações. Para aplicar apenas os
-modelos, use os scripts em `backend/scripts/`.
+de orientações, o modelo **“Inspeção de Segurança do Sistema de Escalada em
+Altura”** com 16 itens e a página exata de orientações, e o modelo
+**“Inspeção de Segurança do Trabalho - Construção e Manutenção”** com 7 grupos
+e 43 itens (sem página de orientações — a última página do modelo em papel é em
+branco). Para aplicar apenas os modelos, use os scripts em `backend/scripts/`.
 
 ## API (`/api/inspecoes`)
 
