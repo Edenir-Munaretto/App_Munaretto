@@ -675,6 +675,46 @@ def _assinaturas(pdf: _PdfInspecao, inspecao: dict, assinantes: list[dict]):
     pdf.set_text_color(15, 23, 42)
 
 
+def _pagina_orientacoes(pdf: _PdfInspecao, inspecao: dict):
+    """Última página com as orientações de segurança do modelo (se houver)."""
+    texto = str(inspecao.get("instrucoes") or "").strip()
+    if not texto:
+        return
+
+    pdf.add_page()
+    pdf.set_fill_color(15, 23, 42)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Arial", "B", 11)
+    pdf.cell(0, 9, " ORIENTAÇÕES DE SEGURANÇA", ln=True, fill=True)
+    pdf.ln(4)
+    pdf.set_text_color(*COR_TEXTO)
+
+    largura = LARGURA_PAGINA - 2 * MARGEM
+    primeira_linha = True
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if not linha:
+            pdf.ln(2)
+            continue
+        if linha.startswith("- "):
+            pdf.set_font("Arial", "", 9)
+            pdf.set_x(MARGEM + 4)
+            pdf.multi_cell(
+                largura - 4,
+                5.5,
+                _txt(f"- {linha[2:]}"),
+                new_x="LMARGIN",
+            )
+        elif primeira_linha:
+            pdf.set_font("Arial", "B", 10)
+            pdf.multi_cell(0, 6, _txt(linha), new_x="LMARGIN")
+            primeira_linha = False
+        else:
+            pdf.set_font("Arial", "", 9)
+            pdf.multi_cell(0, 5.5, _txt(linha), new_x="LMARGIN")
+    pdf.set_text_color(15, 23, 42)
+
+
 def gerar_pdf_inspecao(
     inspecao: dict,
     itens: list[dict],
@@ -696,6 +736,7 @@ def gerar_pdf_inspecao(
         inspecao.get("tipo_resposta"),
     )
     _assinaturas(pdf, inspecao, assinantes or [])
+    _pagina_orientacoes(pdf, inspecao)
 
     caminho = _novo_caminho_temp("inspecao_")
     pdf.output(caminho)

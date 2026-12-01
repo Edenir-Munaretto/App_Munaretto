@@ -136,6 +136,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
         json={
             "atividade_id": atividade_id,
             "nome": "Inspeção Ambiental",
+            "instrucoes": "Orientações de teste",
             "grupos": [
                 {
                     "ordem": 1,
@@ -157,6 +158,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
     assert resp.status_code == 201, resp.text
     modelo = resp.json()
     assert modelo["modelo"]["nome"] == "Inspeção Ambiental"
+    assert modelo["modelo"]["instrucoes"] == "Orientações de teste"
     assert modelo["itens"][0]["pergunta"] == "Resíduos segregados?"
 
 
@@ -331,6 +333,9 @@ def test_pdf_da_inspecao_sem_fotos(inspecoes_campo_client, db_fake):
         texto_pagina_1 = doc[0].get_text()
         assert "CHECKLIST DA INSPEÇÃO" in texto_pagina_1
         assert "EPIs conferidos?" in texto_pagina_1
+        assert "ORIENTAÇÕES DE SEGURANÇA" not in "\n".join(
+            pagina.get_text() for pagina in doc
+        )
     finally:
         doc.close()
 
@@ -354,6 +359,10 @@ def _seed_modelo_sim_nao(db_fake):
             "descricao": "Checklist do SESMT",
             "tipo_resposta": "sim_nao_na",
             "tipo_servico": "Guindauto",
+            "instrucoes": (
+                "Tacógrafo\n\n"
+                "- O aparelho registra a velocidade e a distância percorrida."
+            ),
         }
     )
     db_fake._dados["inspecao_modelo_grupos"].append(
@@ -400,6 +409,7 @@ def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(
     detalhe = resp.json()
     assert detalhe["inspecao"]["tipo_resposta"] == "sim_nao_na"
     assert detalhe["inspecao"]["tipo_servico"] == "Guindauto"
+    assert "Tacógrafo" in detalhe["inspecao"]["instrucoes"]
     inspecao_id = detalhe["inspecao"]["id"]
     itens = {item["classificacao"]: item["id"] for item in detalhe["itens"]}
 
@@ -436,6 +446,10 @@ def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(
     assert "Guindauto" in texto
     assert "TÉCNICO DE SEGURANÇA DO TRABALHO" in texto
     assert "RESPONSÁVEL EMPRESA" in texto
+
+    texto_ultima = doc[-1].get_text().replace("\n", " ")
+    assert "ORIENTAÇÕES DE SEGURANÇA" in texto_ultima
+    assert "O aparelho registra" in texto_ultima
 
 
 def test_pdf_limita_seis_fotos_por_pagina_e_mantem_ordem_das_secoes():

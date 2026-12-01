@@ -14,6 +14,8 @@
   guindauto, onde “Não” não significa, por si só, não conformidade.
 - **Tipo de serviço** é um campo separado no modelo, copiado para a inspeção e
   exibido no PDF (ex.: “Guindauto”).
+- **Orientações de segurança** são um texto opcional por modelo, copiado como
+  snapshot para a inspeção e exibido como última página do PDF.
 - **Funcionário** e **Equipe inspecionada** são opcionais; **Veículo** e
   **Setor** são texto livre. **Obra** é opcional (quando vinculada, entra na
   contagem do Painel da Obra).
@@ -21,8 +23,9 @@
 - **Assinaturas** usam funcionários do cadastro (a equipe selecionada
   pré-seleciona os membros).
 - **PDF gerado no servidor** (`fpdf2`), com capa, tabela do checklist,
-  observações gerais, fotos e assinaturas (Técnico de Segurança do Trabalho,
-  Responsável Empresa e pessoas presentes).
+  observações gerais, fotos, assinaturas (Técnico de Segurança do Trabalho,
+  Responsável Empresa e pessoas presentes) e, quando o modelo tiver,
+  a página de orientações de segurança no final.
 - **Permissões:** `inspecoes` (gestor) e `inspecoes_campo` (técnico, vê apenas
   as próprias inspeções).
 - **Offline:** rascunho criado no IndexedDB com snapshot do checklist; fotos em
@@ -30,17 +33,20 @@
 
 ## Banco (schema.sql)
 
-- `inspecao_atividades`, `inspecao_modelos` (`tipo_resposta`, `tipo_servico`),
-  `inspecao_modelo_grupos`, `inspecao_modelo_itens`;
-- `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`), `inspecao_itens`,
-  `inspecao_respostas` (aceita C/NC/NA e Sim/Não/N/A), `inspecao_fotos`,
-  `inspecao_assinantes`;
+- `inspecao_atividades`, `inspecao_modelos` (`tipo_resposta`, `tipo_servico`,
+  `instrucoes`), `inspecao_modelo_grupos`, `inspecao_modelo_itens`;
+- `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`/`instrucoes`),
+  `inspecao_itens`, `inspecao_respostas` (aceita C/NC/NA e Sim/Não/N/A),
+  `inspecao_fotos`, `inspecao_assinantes`;
 - `inspecao_sync_ops` (idempotência por `dispositivo + id_local`).
 
 Rode o `backend/schema.sql` no Supabase antes do deploy do backend novo. A
 atividade “Segurança” é criada de forma idempotente. O schema também cria, se
 ainda não existir, o modelo **“Inspeção de Segurança do Caminhão Guindauto”**
-com 6 grupos e 32 itens (formato Sim/Não/N/A, tipo de serviço Guindauto).
+com 6 grupos e 32 itens (formato Sim/Não/N/A, tipo de serviço Guindauto) e o
+modelo **“Inspeção de Segurança - Disco de Tacógrafo”** com 7 itens e a página
+de orientações. Para aplicar apenas o Tacógrafo, use
+`backend/scripts/criar_modelo_inspecao_tacografo.sql`.
 
 ## API (`/api/inspecoes`)
 
@@ -68,7 +74,8 @@ de pelo menos uma evidência (exceto N/A).
 - **Lista:** filtros (obra, atividade, status, busca), status de sincronização,
   PDF, exclusão de rascunhos.
 - **Modelos e atividades:** cadastro de grupos, perguntas, classificação,
-  formato de resposta, tipo de serviço e item que exige foto.
+  formato de resposta, tipo de serviço, instruções da última página do PDF e
+  item que exige foto.
 - **Offline:** stores `insp_*` no IndexedDB (`munaretto-campo`, v5), pacote de
   consulta, cache de fotos e modal de pendências.
 - **Painel da Obra:** card com inspeções concluídas/total da obra.

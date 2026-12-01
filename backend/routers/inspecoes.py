@@ -112,6 +112,7 @@ class ModeloIn(BaseModel):
         description="conforme_nao_conforme_na | sim_nao_na",
     )
     tipo_servico: str | None = Field(None, max_length=255)
+    instrucoes: str | None = Field(None, max_length=20000)
     ativo: bool = True
     grupos: list[ModeloGrupoIn] = Field(default_factory=list)
 
@@ -133,6 +134,13 @@ class ModeloIn(BaseModel):
     @field_validator("tipo_servico")
     @classmethod
     def _normalizar_tipo_servico(cls, valor):
+        if isinstance(valor, str):
+            return valor.strip() or None
+        return valor
+
+    @field_validator("instrucoes")
+    @classmethod
+    def _normalizar_instrucoes(cls, valor):
         if isinstance(valor, str):
             return valor.strip() or None
         return valor
@@ -703,6 +711,7 @@ def criar_modelo(payload: ModeloIn, db=Depends(get_supabase)):
                 "descricao": payload.descricao,
                 "tipo_resposta": payload.tipo_resposta,
                 "tipo_servico": payload.tipo_servico,
+                "instrucoes": payload.instrucoes,
                 "ativo": payload.ativo,
             }
         ).execute()
@@ -736,6 +745,7 @@ def atualizar_modelo(modelo_id: int, payload: ModeloIn, db=Depends(get_supabase)
                 "descricao": payload.descricao,
                 "tipo_resposta": payload.tipo_resposta,
                 "tipo_servico": payload.tipo_servico,
+                "instrucoes": payload.instrucoes,
                 "ativo": payload.ativo,
             }
         ).eq("id", modelo_id).execute()
@@ -812,6 +822,10 @@ def listar_inspecoes(
         if fim:
             query = query.lte("data_inspecao", fim.isoformat())
         linhas = query.order("id", desc=True).limit(500).execute().data or []
+        # A lista não precisa carregar o texto das orientações (pode ser longo
+        # e é usado apenas no detalhe/PDF).
+        for linha in linhas:
+            linha.pop("instrucoes", None)
         return _lista_com_obras(db, linhas)
     except HTTPException:
         raise

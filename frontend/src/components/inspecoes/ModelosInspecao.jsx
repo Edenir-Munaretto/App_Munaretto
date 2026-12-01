@@ -16,6 +16,7 @@ function novoModeloEditor() {
     atividade_id: '',
     nome: '',
     descricao: '',
+    instrucoes: '',
     tipo_resposta: TIPO_RESPOSTA_PADRAO,
     tipo_servico: '',
     ativo: true,
@@ -45,6 +46,7 @@ function modeloParaEditor(modelo, grupos = [], itens = []) {
     atividade_id: modelo?.atividade_id ? String(modelo.atividade_id) : '',
     nome: modelo?.nome || '',
     descricao: modelo?.descricao || '',
+    instrucoes: modelo?.instrucoes || '',
     tipo_resposta: modelo?.tipo_resposta || TIPO_RESPOSTA_PADRAO,
     tipo_servico: modelo?.tipo_servico || '',
     ativo: modelo?.ativo !== false,
@@ -283,6 +285,7 @@ export default function ModelosInspecao({ online, mostrarToast, onAtualizar }) {
           atividade_id: Number(editor.atividade_id),
           nome: editor.nome.trim(),
           descricao: editor.descricao?.trim() || null,
+          instrucoes: editor.instrucoes?.trim() || null,
           tipo_resposta: editor.tipo_resposta || TIPO_RESPOSTA_PADRAO,
           tipo_servico: editor.tipo_servico?.trim() || null,
           ativo: !!editor.ativo,
@@ -503,6 +506,19 @@ export default function ModelosInspecao({ online, mostrarToast, onAtualizar }) {
                   rows={2}
                   className={CLASSE_INPUT}
                 />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-600">Orientações de segurança (opcional)</span>
+                <textarea
+                  value={editor.instrucoes}
+                  onChange={(e) => setEditor({ ...editor, instrucoes: e.target.value })}
+                  rows={5}
+                  className={CLASSE_INPUT}
+                  placeholder={'Tacógrafo\n\n- Primeira orientação\n- Segunda orientação'}
+                />
+                <span className="mt-1 block text-[10px] text-slate-400">
+                  A primeira linha vira o subtítulo da última página do PDF. Use &quot;- &quot; no início para marcadores.
+                </span>
               </label>
               <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">
                 <input
