@@ -405,14 +405,14 @@ export default function Inspecoes({ usuarioAtual }) {
     const termo = busca.trim().toLowerCase();
     return inspecoesVisiveis.filter((item) => {
       if (filtroStatus !== 'todos' && item.status !== filtroStatus) return false;
-      if (filtroObra && String(item.obra_id) !== String(filtroObra)) return false;
-      if (filtroAtividade && String(item.atividade_id) !== String(filtroAtividade)) return false;
+      if (gestor && filtroObra && String(item.obra_id) !== String(filtroObra)) return false;
+      if (gestor && filtroAtividade && String(item.atividade_id) !== String(filtroAtividade)) return false;
       if (!termo) return true;
       return [item.codigo, item.local_inspecao, item.modelo_nome, item.atividade_nome, item.obra_nome, item.inspetor_nome]
         .filter(Boolean)
         .some((valor) => String(valor).toLowerCase().includes(termo));
     });
-  }, [inspecoesVisiveis, busca, filtroStatus, filtroObra, filtroAtividade]);
+  }, [gestor, inspecoesVisiveis, busca, filtroStatus, filtroObra, filtroAtividade]);
 
   const {
     setPaginaAtual, totalPaginas, paginaAtualSegura, itensPagina,
@@ -546,7 +546,7 @@ export default function Inspecoes({ usuarioAtual }) {
             {[
               { rotulo: 'Total', valor: total, cor: 'text-slate-800', icone: ClipboardCheck },
               { rotulo: 'Rascunhos', valor: rascunhos, cor: 'text-amber-700', icone: Clock },
-              { rotulo: 'Concluídas', valor: concluidas, cor: 'text-emerald-700', icone: CheckCircle2 },
+              { rotulo: gestor ? 'Concluídas' : 'Concluídas p/ envio', valor: concluidas, cor: 'text-emerald-700', icone: CheckCircle2 },
               { rotulo: 'Pendentes de envio', valor: pendentes.total, cor: 'text-rose-700', icone: CloudOff },
             ].map(({ rotulo, valor, cor, icone: Icone }) => (
               <div key={rotulo} className="rounded-2xl border border-slate-200 bg-white p-3">
@@ -560,7 +560,7 @@ export default function Inspecoes({ usuarioAtual }) {
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="grid sm:grid-cols-4 gap-2">
+            <div className={`grid gap-2 ${gestor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
               <div className="relative sm:col-span-2">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -570,21 +570,25 @@ export default function Inspecoes({ usuarioAtual }) {
                   placeholder="Buscar por código, local, modelo, obra ou inspetor..."
                 />
               </div>
-              <select value={filtroObra} onChange={(e) => setFiltroObra(e.target.value)} className={CLASSE_INPUT}>
-                <option value="">Todas as obras</option>
-                {opcoes.obras.map((obra) => <option key={obra.id} value={obra.id}>{obra.nome}</option>)}
-              </select>
-              <select value={filtroAtividade} onChange={(e) => setFiltroAtividade(e.target.value)} className={CLASSE_INPUT}>
-                <option value="">Todas as atividades</option>
-                {opcoes.atividades.map((atividade) => <option key={atividade.id} value={atividade.id}>{atividade.nome}</option>)}
-              </select>
+              {gestor && (
+                <>
+                  <select value={filtroObra} onChange={(e) => setFiltroObra(e.target.value)} className={CLASSE_INPUT}>
+                    <option value="">Todas as obras</option>
+                    {opcoes.obras.map((obra) => <option key={obra.id} value={obra.id}>{obra.nome}</option>)}
+                  </select>
+                  <select value={filtroAtividade} onChange={(e) => setFiltroAtividade(e.target.value)} className={CLASSE_INPUT}>
+                    <option value="">Todas as atividades</option>
+                    {opcoes.atividades.map((atividade) => <option key={atividade.id} value={atividade.id}>{atividade.nome}</option>)}
+                  </select>
+                </>
+              )}
               <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className={CLASSE_INPUT}>
                 <option value="todos">{gestor ? 'Todos os status' : 'Abertas e pendentes'}</option>
                 <option value="rascunho">Rascunhos</option>
                 <option value="concluida">{gestor ? 'Concluídas' : 'Concluídas (pendentes de envio)'}</option>
                 {gestor && <option value="cancelada">Canceladas</option>}
               </select>
-              {(busca || filtroObra || filtroAtividade || filtroStatus !== 'todos') && (
+              {(busca || filtroStatus !== 'todos' || (gestor && (filtroObra || filtroAtividade))) && (
                 <button
                   type="button"
                   onClick={() => { setBusca(''); setFiltroObra(''); setFiltroAtividade(''); setFiltroStatus('todos'); }}

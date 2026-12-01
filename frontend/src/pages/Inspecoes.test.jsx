@@ -214,6 +214,9 @@ describe('Inspecoes', () => {
     expect(container.textContent).not.toContain('INS-2026-0002');
     expect(container.textContent).not.toContain('INS-2026-0003');
     expect(container.textContent).toContain('Abertas e pendentes');
+    expect(container.textContent).toContain('Concluídas p/ envio');
+    expect(container.textContent).not.toContain('Todas as obras');
+    expect(container.textContent).not.toContain('Todas as atividades');
     expect(container.textContent).not.toContain('Canceladas');
     const urls = apiFetchMock.mock.calls.map(([url]) => String(url));
     expect(urls.some((url) => url.includes('/inspecoes/?status=rascunho'))).toBe(true);
@@ -370,6 +373,9 @@ describe('Inspecoes', () => {
 
     expect(container.textContent).toContain('INS-2026-0002');
     expect(container.textContent).toContain('INS-2026-0003');
+    expect(container.textContent).toContain('Todas as obras');
+    expect(container.textContent).toContain('Todas as atividades');
+    expect(container.textContent).toContain('Todos os status');
     expect(container.textContent).toContain('Canceladas');
     const urls = apiFetchMock.mock.calls.map(([url]) => String(url));
     expect(urls.some((url) => url.includes('status=rascunho'))).toBe(false);
