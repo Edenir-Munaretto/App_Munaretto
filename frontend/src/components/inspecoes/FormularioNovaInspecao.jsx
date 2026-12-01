@@ -3,16 +3,23 @@ import {
   X, Play, Calendar, User, MapPin, Building2, Users, Truck, Briefcase,
   ClipboardList, ChevronDown,
 } from 'lucide-react';
-import { hojeISO } from './comum';
+import { hojeISO, ROTULOS_TIPO_RESPOSTA_CURTO, TIPO_RESPOSTA_PADRAO } from './comum';
 import ObraAutocomplete from './ObraAutocomplete';
+import SeletorTipoInspecao from './SeletorTipoInspecao';
+
+function RotuloCampo({ rotulo, icone: Icone }) {
+  return (
+    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-600 mb-1">
+      {Icone && <Icone size={13} className="text-slate-400" />}
+      {rotulo}
+    </span>
+  );
+}
 
 function Campo({ rotulo, icone: Icone, children, className = '' }) {
   return (
     <label className={`block ${className}`}>
-      <span className="flex items-center gap-1.5 text-xs font-bold text-slate-600 mb-1">
-        {Icone && <Icone size={13} className="text-slate-400" />}
-        {rotulo}
-      </span>
+      <RotuloCampo rotulo={rotulo} icone={Icone} />
       {children}
     </label>
   );
@@ -48,6 +55,7 @@ export default function FormularioNovaInspecao({
 
   const [atividadeId, setAtividadeId] = useState('');
   const [modeloId, setModeloId] = useState('');
+  const [mostrarSeletorModelo, setMostrarSeletorModelo] = useState(false);
   const [obraId, setObraId] = useState('');
   const [local, setLocal] = useState('');
   const [data, setData] = useState(hojeISO());
@@ -84,6 +92,7 @@ export default function FormularioNovaInspecao({
     setObservacoes('');
     setAssinantesIds([]);
     setErro('');
+    setMostrarSeletorModelo(false);
   }, [aberto, atividades, opcoes, usuarioAtual?.nome]);
 
   const modelos = useMemo(
@@ -120,6 +129,15 @@ export default function FormularioNovaInspecao({
   const modeloSelecionado = modelos.find((m) => String(m.id) === String(modeloId));
   const equipeSelecionada = equipes.find((e) => String(e.id) === String(equipeId));
   const atividadeSelecionada = atividades.find((a) => String(a.id) === String(atividadeId));
+  const formatoDoModelo = (modelo) => (
+    ROTULOS_TIPO_RESPOSTA_CURTO[modelo?.tipo_resposta]
+    || ROTULOS_TIPO_RESPOSTA_CURTO[TIPO_RESPOSTA_PADRAO]
+  );
+
+  const selecionarModelo = (modelo) => {
+    setModeloId(String(modelo.id));
+    setMostrarSeletorModelo(false);
+  };
 
   const selecionarObra = (obra) => {
     setObraId(obra ? String(obra.id) : '');
@@ -185,11 +203,12 @@ export default function FormularioNovaInspecao({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <form
-        onSubmit={enviar}
-        className="w-full sm:max-w-2xl max-h-[95dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white shadow-2xl border border-slate-200"
-      >
+    <>
+      <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <form
+          onSubmit={enviar}
+          className="w-full sm:max-w-2xl max-h-[95dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white shadow-2xl border border-slate-200"
+        >
         <div className="sticky top-0 z-10 bg-white border-b border-slate-100 px-4 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-9 h-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center">
@@ -258,24 +277,38 @@ export default function FormularioNovaInspecao({
             </div>
           </Campo>
 
-          <Campo rotulo="Tipo de Inspeção" icone={ClipboardList}>
-            <div className="relative">
-              <select
-                value={modeloId}
-                onChange={(e) => setModeloId(e.target.value)}
-                className={`${CLASSE_INPUT} appearance-none pr-9`}
-                disabled={!modelos.length}
-              >
-                <option value="">{modelos.length ? 'Selecione...' : 'Nenhum modelo para a atividade'}</option>
-                {modelos.map((modelo) => (
-                  <option key={modelo.id} value={modelo.id}>
-                    {modelo.nome} ({(modelo.itens || []).length} itens)
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            </div>
-          </Campo>
+          <div className="block">
+            <RotuloCampo rotulo="Tipo de Inspeção" icone={ClipboardList} />
+            <button
+              type="button"
+              onClick={() => setMostrarSeletorModelo(true)}
+              disabled={!modelos.length}
+              aria-haspopup="dialog"
+              aria-expanded={mostrarSeletorModelo}
+              title={modelos.length ? 'Escolher o tipo de inspeção' : 'Nenhum modelo cadastrado para esta atividade'}
+              className={`${CLASSE_INPUT} flex items-center justify-between gap-3 text-left disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
+            >
+              <span className="min-w-0 flex-1">
+                {modeloSelecionado ? (
+                  <>
+                    <span className="block truncate font-semibold text-slate-800">{modeloSelecionado.nome}</span>
+                    <span className="mt-0.5 block truncate text-[11px] font-medium text-slate-500">
+                      {(modeloSelecionado.itens || []).length} item(ns) · {formatoDoModelo(modeloSelecionado)}
+                      {modeloSelecionado.tipo_servico ? ` · ${modeloSelecionado.tipo_servico}` : ''}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-slate-400">
+                    {modelos.length ? 'Selecione o tipo de inspeção' : 'Nenhum modelo para a atividade'}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`shrink-0 text-slate-400 transition-transform ${mostrarSeletorModelo ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
 
           <Campo rotulo="Tipo de serviço" icone={ClipboardList}>
             <input
@@ -395,7 +428,16 @@ export default function FormularioNovaInspecao({
             Iniciar inspeção
           </button>
         </div>
-      </form>
-    </div>
+        </form>
+      </div>
+
+      <SeletorTipoInspecao
+        aberto={mostrarSeletorModelo}
+        modelos={modelos}
+        modeloSelecionadoId={modeloId}
+        onSelecionar={selecionarModelo}
+        onFechar={() => setMostrarSeletorModelo(false)}
+      />
+    </>
   );
 }
