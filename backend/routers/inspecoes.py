@@ -52,7 +52,7 @@ TAMANHO_MAXIMO_FOTO_BYTES = 15 * 1024 * 1024
 VALIDADE_PRESIGNED_SEGUNDOS = 15 * 60
 TETO_FOTOS_PDF_BYTES = 60 * 1024 * 1024
 STATUS_VALIDOS = {"rascunho", "concluida", "cancelada"}
-ORIENTACOES_PDF_VALIDAS = {"tacografo_disco"}
+ORIENTACOES_PDF_VALIDAS = {"tacografo_disco", "escalada_altura"}
 
 
 # ---------------------------------------------------------------------------

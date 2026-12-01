@@ -46,10 +46,11 @@
 Rode o `backend/schema.sql` no Supabase antes do deploy do backend novo. A
 atividade “Segurança” é criada de forma idempotente. O schema também cria, se
 ainda não existir, o modelo **“Inspeção de Segurança do Caminhão Guindauto”**
-com 6 grupos e 32 itens (formato Sim/Não/N/A, tipo de serviço Guindauto) e o
+com 6 grupos e 32 itens (formato Sim/Não/N/A, tipo de serviço Guindauto), o
 modelo **“Inspeção de Segurança - Disco de Tacógrafo”** com 7 itens e a página
-de orientações. Para aplicar apenas o Tacógrafo, use
-`backend/scripts/criar_modelo_inspecao_tacografo.sql`.
+de orientações, e o modelo **“Inspeção de Segurança do Sistema de Escalada em
+Altura”** com 16 itens e a página exata de orientações. Para aplicar apenas os
+modelos, use os scripts em `backend/scripts/`.
 
 ## API (`/api/inspecoes`)
 
@@ -78,7 +79,8 @@ de pelo menos uma evidência (exceto N/A).
   PDF, exclusão de rascunhos.
 - **Modelos e atividades:** cadastro de grupos, perguntas, classificação,
   formato de resposta, tipo de serviço, instruções da última página do PDF,
-  página pronta de orientações (ex.: Tacógrafo) e item que exige foto.
+  página pronta de orientações (Tacógrafo, Escalada em Altura) e item que exige
+  foto.
 - **Offline:** stores `insp_*` no IndexedDB (`munaretto-campo`, v5), pacote de
   consulta, cache de fotos e modal de pendências.
 - **Painel da Obra:** card com inspeções concluídas/total da obra.

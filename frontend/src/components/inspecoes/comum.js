@@ -22,6 +22,7 @@ export const ROTULOS_TIPO_RESPOSTA = {
 export const OPCOES_ORIENTACOES_PDF = [
   { valor: '', rotulo: 'Nenhuma (usar o texto)' },
   { valor: 'tacografo_disco', rotulo: 'Disco de Tacógrafo (página exata do modelo)' },
+  { valor: 'escalada_altura', rotulo: 'Escalada em Altura (página exata do modelo)' },
 ];
 
 export const RESPOSTAS_POR_TIPO = {

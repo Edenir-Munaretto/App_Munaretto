@@ -137,7 +137,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
             "atividade_id": atividade_id,
             "nome": "Inspeção Ambiental",
             "instrucoes": "Orientações de teste",
-            "orientacoes_pdf": "tacografo_disco",
+            "orientacoes_pdf": "escalada_altura",
             "grupos": [
                 {
                     "ordem": 1,
@@ -160,7 +160,7 @@ def test_gestor_cadastra_atividade_e_modelo(inspecoes_gestor_client, db_fake):
     modelo = resp.json()
     assert modelo["modelo"]["nome"] == "Inspeção Ambiental"
     assert modelo["modelo"]["instrucoes"] == "Orientações de teste"
-    assert modelo["modelo"]["orientacoes_pdf"] == "tacografo_disco"
+    assert modelo["modelo"]["orientacoes_pdf"] == "escalada_altura"
     assert modelo["itens"][0]["pergunta"] == "Resíduos segregados?"
 
 
@@ -454,17 +454,26 @@ def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(
     assert "O aparelho registra" in texto_ultima
 
 
-def test_pdf_anexa_pagina_exata_de_orientacoes_do_modelo(inspecoes_campo_client, db_fake):
+@pytest.mark.parametrize(
+    ("chave", "texto_marcador", "min_imagens"),
+    [
+        ("tacografo_disco", "TACÓGRAFOS", 3),
+        ("escalada_altura", "Sistema de Escalada em Altura", 1),
+    ],
+)
+def test_pdf_anexa_pagina_exata_de_orientacoes_do_modelo(
+    inspecoes_campo_client, db_fake, chave, texto_marcador, min_imagens
+):
     import pymupdf
 
     _seed_base(db_fake)
-    _seed_modelo_sim_nao(db_fake, orientacoes_pdf="tacografo_disco")
+    _seed_modelo_sim_nao(db_fake, orientacoes_pdf=chave)
     resp = inspecoes_campo_client.post(
         "/api/inspecoes/",
         json=_payload_inspecao(modelo_id=2),
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["inspecao"]["orientacoes_pdf"] == "tacografo_disco"
+    assert resp.json()["inspecao"]["orientacoes_pdf"] == chave
     inspecao_id = resp.json()["inspecao"]["id"]
 
     resp = inspecoes_campo_client.get(f"/api/inspecoes/{inspecao_id}/pdf")
@@ -474,8 +483,8 @@ def test_pdf_anexa_pagina_exata_de_orientacoes_do_modelo(inspecoes_campo_client,
         ultima = doc[-1]
         texto_ultima = ultima.get_text().replace("\n", " ")
         assert "Orientação de Segurança" in texto_ultima
-        assert "TACÓGRAFOS" in texto_ultima
-        assert len(ultima.get_images(full=True)) >= 3
+        assert texto_marcador in texto_ultima
+        assert len(ultima.get_images(full=True)) >= min_imagens
         assert "ORIENTAÇÕES DE SEGURANÇA" not in "\n".join(
             pagina.get_text() for pagina in doc
         )

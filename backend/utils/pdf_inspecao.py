@@ -28,6 +28,7 @@ PASTA_TEMPLATES_INSPECAO = os.path.join(
 )
 ORIENTACOES_PDF = {
     "tacografo_disco": os.path.join(PASTA_TEMPLATES_INSPECAO, "orientacoes_tacografo.pdf"),
+    "escalada_altura": os.path.join(PASTA_TEMPLATES_INSPECAO, "orientacoes_escalada_altura.pdf"),
 }
 
 ROTULOS_STATUS = {
