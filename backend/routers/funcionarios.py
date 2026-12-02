@@ -66,6 +66,11 @@ class FuncionarioStats(BaseModel):
     desligados: int = 0
 
 
+class CargoOpcao(BaseModel):
+    id: int
+    nome: str
+
+
 class FuncionarioDesligamento(BaseModel):
     data_desligamento: date = Field(..., description="Data do desligamento (YYYY-MM-DD)")
     motivo_desligamento: str = Field(..., min_length=3, max_length=100)
@@ -300,6 +305,28 @@ def estatisticas_funcionarios(db=Depends(get_supabase)):
     except Exception:
         logger.exception("Erro ao buscar estatísticas de funcionários")
         raise HTTPException(status_code=500, detail="Erro ao buscar estatísticas de funcionários") from None
+
+
+@router.get("/cargos", response_model=list[CargoOpcao])
+def listar_cargos_funcionarios(db=Depends(get_supabase)):
+    """Lista os cargos/funções ativos para preencher o cadastro de funcionários.
+
+    Fica neste router para que usuários do módulo Funcionários não precisem da
+    permissão do módulo SST apenas para escolher o cargo do funcionário.
+    """
+    try:
+        dados = (
+            db.table("cargos")
+            .select("id, nome")
+            .eq("ativo", True)
+            .order("nome")
+            .execute()
+            .data
+        )
+        return dados
+    except Exception:
+        logger.exception("Erro ao listar cargos para funcionários")
+        raise HTTPException(status_code=500, detail="Erro ao listar cargos") from None
 
 
 @router.get("/relatorio")

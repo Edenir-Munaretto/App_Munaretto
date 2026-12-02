@@ -68,6 +68,7 @@ function Funcionarios({ usuarioAtual }) {
   const podeGerirFuncionarios = (usuarioAtual?.permissoes || []).some(
     (p) => p === 'funcionarios' || p === 'configuracoes'
   );
+  const exibirCargos = temSst || podeGerirFuncionarios;
 
   useEffect(() => {
     fetchFuncionarios();
@@ -79,13 +80,13 @@ function Funcionarios({ usuarioAtual }) {
   }, []);
 
   useEffect(() => {
-    if (temSst) {
-      apiFetch(`${API_URL}/sst/cargos`, { retry: 2 })
+    if (exibirCargos) {
+      apiFetch(`${API_URL}/funcionarios/cargos`, { retry: 2 })
         .then(res => res.ok ? res.json() : [])
         .then(setCargos)
         .catch(() => setCargos([]));
     }
-  }, [temSst]);
+  }, [exibirCargos]);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -433,7 +434,7 @@ function Funcionarios({ usuarioAtual }) {
               <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 font-bold text-xs uppercase tracking-wider">
                 <th className="px-3 py-3 md:px-6 md:py-4">Nome</th>
                 <th className="px-3 py-3 md:px-6 md:py-4">CPF</th>
-                {temSst && <th className="px-3 py-3 md:px-6 md:py-4">Cargo</th>}
+                {exibirCargos && <th className="px-3 py-3 md:px-6 md:py-4">Cargo</th>}
                 <th className="px-3 py-3 md:px-6 md:py-4">Status</th>
                 <th className="px-3 py-3 md:px-6 md:py-4 text-center">Ações</th>
               </tr>
@@ -441,7 +442,7 @@ function Funcionarios({ usuarioAtual }) {
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={temSst ? 5 : 4} className="text-center py-12 text-slate-400">
+                  <td colSpan={exibirCargos ? 5 : 4} className="text-center py-12 text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full animate-spin" />
                       <p className="text-xs">Buscando funcionários...</p>
@@ -450,13 +451,13 @@ function Funcionarios({ usuarioAtual }) {
                 </tr>
               ) : lista.status === 'error' ? (
                 <tr>
-                  <td colSpan={temSst ? 5 : 4}>
+                  <td colSpan={exibirCargos ? 5 : 4}>
                     <ErroCarregamento mensagem={lista.erro} onTentarNovamente={fetchFuncionarios} />
                   </td>
                 </tr>
               ) : funcionarios.length === 0 ? (
                 <tr>
-                  <td colSpan={temSst ? 5 : 4} className="text-center py-16 text-slate-400">
+                  <td colSpan={exibirCargos ? 5 : 4} className="text-center py-16 text-slate-400">
                     <Contact className="mx-auto mb-3 text-slate-300" size={40} />
                     <p className="font-semibold mt-2">Nenhum funcionário encontrado.</p>
                     <p className="text-xs mt-1">Cadastre funcionários para usar como lista ao lançar férias e no módulo SST.</p>
@@ -467,7 +468,7 @@ function Funcionarios({ usuarioAtual }) {
                   <tr key={f.id} className={`hover:bg-slate-50/50 transition-colors ${!f.ativo ? 'opacity-60' : ''}`}>
                     <td className="px-3 py-3 md:px-6 md:py-4 font-bold text-slate-900">{f.nome}</td>
                     <td className="px-3 py-3 md:px-6 md:py-4 font-mono text-xs">{f.cpf}</td>
-                    {temSst && (
+                    {exibirCargos && (
                       <td className="px-3 py-3 md:px-6 md:py-4">
                         <div className="flex flex-wrap gap-1">
                           {f.cargo_id ? (
@@ -567,7 +568,7 @@ function Funcionarios({ usuarioAtual }) {
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-slate-900 text-sm truncate">{f.nome}</p>
                   <p className="font-mono text-xs text-slate-500 mt-0.5">{f.cpf}</p>
-                  {temSst && (
+                  {exibirCargos && (
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {f.cargo_id && (
                         <span className="px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-100 text-[10px] font-bold">
@@ -681,7 +682,7 @@ function Funcionarios({ usuarioAtual }) {
                 />
               </div>
 
-              {temSst && (
+              {exibirCargos && (
                 <>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Cargo / Função (Matriz SST)</label>
