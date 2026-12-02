@@ -315,3 +315,17 @@ def inspecoes_campo_client(client, db_fake):
         "senhaCampoInspecoes123",
         ["inspecoes_campo"],
     )
+
+
+@pytest.fixture
+def inspecoes_ambos_client(client, db_fake):
+    """Técnico que também possui o perfil gestor (alterna Campo/Gestor)."""
+    return _criar_e_logar(
+        client,
+        db_fake,
+        97,
+        "Técnico Gestor",
+        "ambos.inspecoes@munaretto.com",
+        "senhaAmbosInspecoes123",
+        ["inspecoes", "inspecoes_campo"],
+    )

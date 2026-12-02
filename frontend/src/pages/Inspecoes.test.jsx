@@ -36,6 +36,7 @@ describe('Inspecoes', () => {
 
   beforeEach(async () => {
     await limparTudoLocal();
+    window.localStorage.clear();
     apiFetchMock.mockReset();
     apiFetchMock.mockImplementation(async (url) => {
       if (String(url).endsWith('/inspecoes/opcoes')) {
@@ -194,6 +195,7 @@ describe('Inspecoes', () => {
       const alvo = String(url);
       if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
       if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([rascunho]);
+      if (alvo.includes('/inspecoes/?somente_meus=true')) return resposta([rascunho]);
       if (alvo.endsWith('/inspecoes/')) return resposta([rascunho, concluida, cancelada]);
       if (alvo.endsWith('/inspecoes/1')) {
         return resposta({ inspecao: rascunho, itens: [], assinantes: [] });
@@ -220,6 +222,7 @@ describe('Inspecoes', () => {
     expect(container.textContent).not.toContain('Canceladas');
     const urls = apiFetchMock.mock.calls.map(([url]) => String(url));
     expect(urls.some((url) => url.includes('/inspecoes/?status=rascunho'))).toBe(true);
+    expect(urls.some((url) => url.includes('/inspecoes/?somente_meus=true'))).toBe(true);
   });
 
   it('modo campo mantém concluídas pendentes de envio visíveis', async () => {
@@ -259,6 +262,7 @@ describe('Inspecoes', () => {
       const alvo = String(url);
       if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
       if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.includes('/inspecoes/?somente_meus=true')) return resposta([]);
       if (alvo.endsWith('/inspecoes/')) return resposta([]);
       return resposta({});
     });
@@ -319,6 +323,7 @@ describe('Inspecoes', () => {
       const alvo = String(url);
       if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
       if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.includes('/inspecoes/?somente_meus=true')) return resposta([rascunho]);
       if (alvo.endsWith('/inspecoes/')) return resposta([rascunho]);
       if (alvo.endsWith('/inspecoes/1')) return resposta(detalhe);
       return resposta({});
@@ -338,6 +343,76 @@ describe('Inspecoes', () => {
     const botaoConforme = botaoPorTexto('Conforme');
     expect(botaoConforme).toBeTruthy();
     expect(botaoConforme.disabled).toBe(false);
+  });
+
+  it('técnico com as duas permissões alterna entre gestor e campo', async () => {
+    const propria = {
+      id: 1,
+      codigo: 'INS-2026-0011',
+      usuario_id: 7,
+      status: 'rascunho',
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_nome: 'Inspeção de Segurança',
+      local_inspecao: 'Minha obra',
+      data_inspecao: '2026-11-27',
+      inspetor_nome: 'Técnico',
+      created_at: '2026-11-27T10:00:00Z',
+    };
+    const deOutro = {
+      ...propria,
+      id: 2,
+      codigo: 'INS-2026-0012',
+      usuario_id: 99,
+      local_inspecao: 'Obra de outro técnico',
+    };
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.includes('/inspecoes/?somente_meus=true')) return resposta([propria]);
+      if (alvo.endsWith('/inspecoes/')) return resposta([propria, deOutro]);
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{
+            id: 7,
+            nome: 'Técnico',
+            permissoes: ['inspecoes', 'inspecoes_campo'],
+          }}
+        />,
+      );
+    });
+    await esperarTexto('INS-2026-0012');
+
+    expect(container.textContent).toContain('INS-2026-0011');
+    expect(container.textContent).toContain('INS-2026-0012');
+    expect(botaoPorTexto('Campo')).toBeTruthy();
+    expect(botaoPorTexto('Gestor')).toBeTruthy();
+
+    await act(async () => { botaoPorTexto('Campo').click(); });
+    for (let i = 0; i < 40 && container.textContent.includes('INS-2026-0012'); i += 1) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    }
+
+    expect(container.textContent).toContain('INS-2026-0011');
+    expect(container.textContent).not.toContain('INS-2026-0012');
+    expect(container.textContent).toContain('Abertas e pendentes');
+    expect(container.textContent).not.toContain('Todas as obras');
+    expect(window.localStorage.getItem('inspecoes_modo_7')).toBe('campo');
+    const urlsCampo = apiFetchMock.mock.calls.map(([url]) => String(url));
+    expect(urlsCampo.some((url) => url.includes('/inspecoes/?somente_meus=true'))).toBe(true);
+
+    await act(async () => { botaoPorTexto('Gestor').click(); });
+    await esperarTexto('INS-2026-0012');
+
+    expect(container.textContent).toContain('INS-2026-0012');
+    expect(container.textContent).toContain('Todas as obras');
+    expect(window.localStorage.getItem('inspecoes_modo_7')).toBe('gestor');
   });
 
   it('gestor continua vendo concluídas e canceladas', async () => {

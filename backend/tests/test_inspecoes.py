@@ -183,6 +183,27 @@ def test_campo_ve_apenas_as_proprias_inspecoes(inspecoes_campo_client, inspecoes
     assert inspecoes_campo_client.get(f"/api/inspecoes/{outra['id']}").status_code == 403
 
 
+def test_gestor_com_somente_meus_lista_apenas_as_proprias(
+    inspecoes_ambos_client, inspecoes_gestor_client, db_fake
+):
+    _seed_base(db_fake)
+
+    resp = inspecoes_ambos_client.post("/api/inspecoes/", json=_payload_inspecao())
+    assert resp.status_code == 201, resp.text
+    propria = resp.json()["inspecao"]
+
+    resp = inspecoes_gestor_client.post("/api/inspecoes/", json=_payload_inspecao())
+    assert resp.status_code == 201, resp.text
+
+    todas = inspecoes_ambos_client.get("/api/inspecoes/")
+    assert todas.status_code == 200, todas.text
+    assert len(todas.json()) == 2
+
+    minhas = inspecoes_ambos_client.get("/api/inspecoes/?somente_meus=true")
+    assert minhas.status_code == 200, minhas.text
+    assert [item["id"] for item in minhas.json()] == [propria["id"]]
+
+
 def test_finalizacao_bloqueia_sem_resposta_e_com_foto_obrigatoria(
     inspecoes_campo_client, db_fake, monkeypatch
 ):

@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Plus, RefreshCw, ClipboardCheck, Clock, CheckCircle2, AlertTriangle,
   Wifi, WifiOff, FileDown, Trash2, Search, X, Settings2, MapPin,
-  Calendar, User, CloudOff, Database,
+  Calendar, User, CloudOff, Database, Briefcase,
 } from 'lucide-react';
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import { abrirPdfAutenticado } from '../utils/abrirPdf';
+import { gravarLocal, lerLocal } from '../utils/storage';
 import { testarConexao, estaEmWifi } from '../offline/offline';
 import {
   contarPendentesInspecoes,
@@ -47,7 +48,17 @@ function BadgePendente({ children }) {
 
 export default function Inspecoes({ usuarioAtual }) {
   const permissoes = usuarioAtual?.permissoes || [];
-  const gestor = permissoes.includes('inspecoes');
+  const temGestor = permissoes.includes('inspecoes');
+  const temCampo = permissoes.includes('inspecoes_campo');
+  const podeAlternarModo = temGestor && temCampo;
+  const chaveModo = `inspecoes_modo_${usuarioAtual?.id ?? 'anon'}`;
+
+  const [modoPreferido, setModoPreferido] = useState(() => (
+    lerLocal(chaveModo) === 'campo' ? 'campo' : 'gestor'
+  ));
+  const modo = !temGestor ? 'campo' : (!temCampo ? 'gestor' : modoPreferido);
+  const gestor = modo === 'gestor';
+  const somenteMeus = !gestor;
 
   const [aba, setAba] = useState('lista');
   const [opcoes, setOpcoes] = useState({ atividades: [], modelos: [], obras: [], funcionarios: [], equipes: [] });
@@ -114,9 +125,12 @@ export default function Inspecoes({ usuarioAtual }) {
   const carregarOnline = useCallback(async () => {
     if (!online) return;
     try {
+      const urlLista = somenteMeus
+        ? `${API_URL}/inspecoes/?somente_meus=true`
+        : `${API_URL}/inspecoes/`;
       const [resOpcoes, resLista] = await Promise.all([
         apiFetch(`${API_URL}/inspecoes/opcoes`),
-        apiFetch(`${API_URL}/inspecoes/`),
+        apiFetch(urlLista),
       ]);
       if (!resOpcoes.ok) throw new Error(erroDaResposta(await resOpcoes.json().catch(() => null), 'Falha ao carregar opções.'));
       if (!resLista.ok) throw new Error(erroDaResposta(await resLista.json().catch(() => null), 'Falha ao carregar inspeções.'));
@@ -126,7 +140,7 @@ export default function Inspecoes({ usuarioAtual }) {
     } catch (e) {
       setErro(e.message || 'Falha de conexão ao carregar as inspeções.');
     }
-  }, [online]);
+  }, [online, somenteMeus]);
 
   const verificarConexao = useCallback(async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -142,7 +156,19 @@ export default function Inspecoes({ usuarioAtual }) {
     await carregarOnline();
   }, [carregarLocal, carregarOnline]);
 
-  // Carga inicial: dados locais primeiro (offline); servidor em seguida.
+  const trocarModo = (novoModo) => {
+    if (novoModo === modo) return;
+    setModoPreferido(novoModo);
+    gravarLocal(chaveModo, novoModo);
+    setPreparandoOffline(false);
+    setAba('lista');
+    setFiltroStatus('todos');
+    setFiltroObra('');
+    setFiltroAtividade('');
+  };
+
+  // Carga inicial local (offline-first). O servidor e o pacote offline são
+  // tratados pelos efeitos de conexão/modo abaixo.
   useEffect(() => {
     let ativo = true;
     (async () => {
@@ -150,24 +176,9 @@ export default function Inspecoes({ usuarioAtual }) {
       await carregarLocal();
       await carregarOpcoesLocais();
       if (ativo) setCarregando(false);
-      if (online) {
-        await carregarOnline();
-        if (!gestor) {
-          setPreparandoOffline(true);
-          try {
-            await prepararPacoteInspecoes();
-            await carregarLocal();
-          } catch {
-            /* pacote é best-effort */
-          } finally {
-            if (ativo) setPreparandoOffline(false);
-          }
-        }
-      }
     })();
     return () => { ativo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [carregarLocal, carregarOpcoesLocais]);
 
   // Monitor de conectividade real (Wi-Fi sem internet engana o navigator.onLine).
   useEffect(() => {
@@ -190,12 +201,31 @@ export default function Inspecoes({ usuarioAtual }) {
     carregarOnline();
   }, [online, carregarOnline]);
 
+  // Modo campo: mantém o pacote offline atualizado somente com as inspeções do
+  // próprio técnico (mesmo em contas que também têm o perfil gestor).
+  useEffect(() => {
+    if (!online || gestor) return undefined;
+    let ativo = true;
+    setPreparandoOffline(true);
+    (async () => {
+      try {
+        await prepararPacoteInspecoes({ somenteMeus: true });
+        if (ativo) await carregarLocal();
+      } catch {
+        /* pacote é best-effort */
+      } finally {
+        if (ativo) setPreparandoOffline(false);
+      }
+    })();
+    return () => { ativo = false; };
+  }, [online, gestor, carregarLocal]);
+
   const prepararPacote = useCallback(async () => {
     if (!online || pacoteEmAndamento.current) return;
     pacoteEmAndamento.current = true;
     setPreparandoOffline(true);
     try {
-      await prepararPacoteInspecoes();
+      await prepararPacoteInspecoes({ somenteMeus: !gestor });
       await carregarLocal();
       mostrarToast('Consulta offline atualizada.');
     } catch {
@@ -204,7 +234,7 @@ export default function Inspecoes({ usuarioAtual }) {
       pacoteEmAndamento.current = false;
       setPreparandoOffline(false);
     }
-  }, [online, carregarLocal, mostrarToast]);
+  }, [online, carregarLocal, mostrarToast, gestor]);
 
   const sincronizarAgora = useCallback(async (silencioso = false) => {
     if (sincronizando) return;
@@ -367,12 +397,16 @@ export default function Inspecoes({ usuarioAtual }) {
   };
 
   const todos = useMemo(() => {
+    const ehDoUsuario = (registro) => registro.usuario_id == null
+      || String(registro.usuario_id) === String(usuarioAtual?.id);
+    const servidores = somenteMeus ? listaServidor.filter(ehDoUsuario) : listaServidor;
+    const locais = somenteMeus ? listaLocal.filter(ehDoUsuario) : listaLocal;
     const locaisPorServidor = new Map(
-      listaLocal.filter((l) => l.id_servidor).map((l) => [String(l.id_servidor), l]),
+      locais.filter((l) => l.id_servidor).map((l) => [String(l.id_servidor), l]),
     );
     const vistos = new Set();
     const resultado = [];
-    for (const servidor of listaServidor) {
+    for (const servidor of servidores) {
       const local = locaisPorServidor.get(String(servidor.id));
       if (local) {
         resultado.push({ ...servidor, ...local, id: servidor.id, id_servidor: servidor.id, _origem: 'local' });
@@ -381,7 +415,7 @@ export default function Inspecoes({ usuarioAtual }) {
         resultado.push({ ...servidor, id_servidor: servidor.id, _origem: 'servidor' });
       }
     }
-    for (const local of listaLocal) {
+    for (const local of locais) {
       if (local.id_servidor && vistos.has(String(local.id_servidor))) continue;
       resultado.push({ ...local, _origem: 'local' });
     }
@@ -390,7 +424,7 @@ export default function Inspecoes({ usuarioAtual }) {
       const dataB = b.data_inspecao || b.criado_em || '';
       return String(dataB).localeCompare(String(dataA));
     });
-  }, [listaServidor, listaLocal]);
+  }, [listaServidor, listaLocal, somenteMeus, usuarioAtual?.id]);
 
   // Modo campo: só permanecem visíveis as inspeções abertas ou pendentes de
   // envio. Concluídas sincronizadas e canceladas ficam apenas com o gestor.
@@ -447,6 +481,28 @@ export default function Inspecoes({ usuarioAtual }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {podeAlternarModo && (
+            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1" title="Modo de uso deste aparelho">
+              <button
+                type="button"
+                onClick={() => trocarModo('campo')}
+                className={`min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 ${
+                  modo === 'campo' ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-500'
+                }`}
+              >
+                <WifiOff size={13} /> Campo
+              </button>
+              <button
+                type="button"
+                onClick={() => trocarModo('gestor')}
+                className={`min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 ${
+                  modo === 'gestor' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+                }`}
+              >
+                <Briefcase size={13} /> Gestor
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={async () => { await verificarConexao(); await recarregarTudo(); }}

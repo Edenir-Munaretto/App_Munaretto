@@ -282,10 +282,13 @@ export async function salvarInspecaoServidor(detalhe) {
   return adaptada;
 }
 
-export async function prepararPacoteInspecoes() {
+export async function prepararPacoteInspecoes({ somenteMeus = false } = {}) {
+  const filtroMeus = somenteMeus ? '&somente_meus=true' : '';
   const [resOpcoes, resLista] = await Promise.all([
     apiFetch(`${API_URL}/inspecoes/opcoes`, { signal: AbortSignal.timeout(45000) }),
-    apiFetch(`${API_URL}/inspecoes/?status=rascunho&limit=${LIMITE_LISTA}`, { signal: AbortSignal.timeout(45000) }),
+    apiFetch(`${API_URL}/inspecoes/?status=rascunho&limit=${LIMITE_LISTA}${filtroMeus}`, {
+      signal: AbortSignal.timeout(45000),
+    }),
   ]);
   if (!resOpcoes.ok) {
     throw new Error(erroDaResposta(await resOpcoes.json().catch(() => null), 'Falha ao baixar as opções de inspeção.'));

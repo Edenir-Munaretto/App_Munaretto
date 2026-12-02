@@ -358,6 +358,28 @@ describe('offline de inspeções', () => {
     expect(await dbGet('insp_inspecoes', 'insp-pendente')).toMatchObject({ pendente_sync: true });
   });
 
+  it('pacote offline do modo campo baixa somente as inspeções do próprio técnico', async () => {
+    apiFetch.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ atividades: [], modelos: [], obras: [], funcionarios: [], equipes: [] }),
+        };
+      }
+      if (alvo.includes('/inspecoes/?status=rascunho')) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      return { ok: false, status: 404, json: async () => null };
+    });
+
+    await prepararPacoteInspecoes({ somenteMeus: true });
+
+    const urls = apiFetch.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.includes('/inspecoes/?status=rascunho') && url.includes('somente_meus=true'))).toBe(true);
+  });
+
   it('não altera as stores do Modo Campo de O.S.', async () => {
     class FormDataFake {
       constructor() { this.campos = {}; }

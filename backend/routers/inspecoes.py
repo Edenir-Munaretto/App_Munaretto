@@ -808,12 +808,16 @@ def listar_inspecoes(
     status: str | None = None,
     data_inicio: str | None = None,
     data_fim: str | None = None,
+    somente_meus: bool = Query(
+        False,
+        description="Modo campo: limita a lista às inspeções do próprio usuário, mesmo para gestores",
+    ),
     usuario: UsuarioAutenticado = Depends(get_current_user),
     db=Depends(get_supabase),
 ):
     try:
         query = db.table("inspecoes").select("*")
-        if not eh_gestor(usuario):
+        if somente_meus or not eh_gestor(usuario):
             query = query.eq("usuario_id", usuario.id)
         if obra_id is not None:
             query = query.eq("obra_id", obra_id)
