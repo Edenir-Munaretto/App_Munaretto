@@ -16,23 +16,15 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let raiz;
 
-const ALERTA_MARIA = {
-  nome: 'Maria',
-  data_limite: '01/12/2026',
-  dias_restantes: 15,
-  gravidade: 'warning',
-  mensagem: 'Faltam 15 dias para o limite de gozo de Maria (01/12/2026).',
-};
-
-function respostaResumo(alertas) {
+function respostaResumo(extras = {}) {
   return {
     ok: true,
     json: async () => ({
-      funcionarios: { total: 0, ativos: 0 },
-      ferias: { ativas: 0 },
-      asos: {},
-      cursos: {},
-      alertas_ferias: alertas,
+      funcionarios: { total: 10, ativos: 7 },
+      ferias: { ativas: 2 },
+      asos: { 'Vencido': 1, 'Próximo ao Vencimento': 3 },
+      cursos: { 'Vigente': 4, 'Próximo ao Vencimento': 2, 'Vencido': 1 },
+      ...extras,
     }),
   };
 }
@@ -45,10 +37,6 @@ async function montar(componente) {
     raiz.render(componente);
   });
   await act(async () => {});
-}
-
-function contarMensagem(mensagem) {
-  return [...container.querySelectorAll('p')].filter((p) => p.textContent === mensagem).length;
 }
 
 beforeEach(() => {
@@ -65,33 +53,32 @@ afterEach(() => {
 });
 
 describe('Dashboard', () => {
-  it('não duplica alerta presente no prop e no resumo', async () => {
-    apiFetchMock.mockResolvedValue(respostaResumo([ALERTA_MARIA]));
-    await montar(<Dashboard alerts={[ALERTA_MARIA]} />);
+  it('exibe as estatísticas do resumo', async () => {
+    apiFetchMock.mockResolvedValue(respostaResumo());
+    await montar(<Dashboard />);
 
-    expect(contarMensagem(ALERTA_MARIA.mensagem)).toBe(1);
-    expect(container.textContent).toContain('1 Alertas');
+    const valores = [...container.querySelectorAll('h3')].map((el) => el.textContent);
+    expect(valores).toEqual(['7', '2', '4']);
+    expect(container.textContent).toContain('Cursos e Treinamentos');
   });
 
-  it('exibe alerta do resumo quando o prop está vazio (fallback)', async () => {
-    apiFetchMock.mockResolvedValue(respostaResumo([ALERTA_MARIA]));
-    await montar(<Dashboard alerts={[]} />);
+  it('não exibe a seção de notificações e prazos de férias', async () => {
+    apiFetchMock.mockResolvedValue(
+      respostaResumo({
+        alertas_ferias: [
+          {
+            nome: 'Maria',
+            data_limite: '01/12/2026',
+            dias_restantes: 15,
+            gravidade: 'warning',
+            mensagem: 'Faltam 15 dias para o limite de gozo de Maria (01/12/2026).',
+          },
+        ],
+      })
+    );
+    await montar(<Dashboard />);
 
-    expect(contarMensagem(ALERTA_MARIA.mensagem)).toBe(1);
-    expect(container.textContent).toContain('1 Alertas');
-  });
-
-  it('mantém alertas distintos das duas fontes', async () => {
-    const outro = {
-      ...ALERTA_MARIA,
-      nome: 'João',
-      mensagem: 'URGENTE: João precisa tirar férias até 01/12/2026!',
-    };
-    apiFetchMock.mockResolvedValue(respostaResumo([ALERTA_MARIA]));
-    await montar(<Dashboard alerts={[outro]} />);
-
-    expect(container.textContent).toContain('2 Alertas');
-    expect(contarMensagem(ALERTA_MARIA.mensagem)).toBe(1);
-    expect(contarMensagem(outro.mensagem)).toBe(1);
+    expect(container.textContent).not.toContain('Notificações e Prazos de Férias');
+    expect(container.textContent).not.toContain('Maria');
   });
 });

@@ -70,51 +70,6 @@ def _status_ferias(data_inicio: str, data_retorno: str, status_atual: str) -> st
     return "Concluído"
 
 
-def _alertas_ferias(registros: list) -> list:
-    """Mesma regra do endpoint /api/ferias/alertas (prazos de gozo)."""
-    hoje = _hoje()
-    alertas = []
-    for r in registros:
-        if r.get("status") in ("Cancelado", "Concluído", "Programado"):
-            continue
-        limite = _parse_data(r.get("data_limite"))
-        if limite is None:
-            continue
-        dias = (limite - hoje).days
-        nome = r.get("nome", "Colaborador")
-        if 10 < dias <= 30:
-            alertas.append(
-                {
-                    "nome": nome,
-                    "data_limite": limite.strftime("%d/%m/%Y"),
-                    "dias_restantes": dias,
-                    "gravidade": "warning",
-                    "mensagem": f"Faltam {dias} dias para o limite de gozo de {nome} ({limite.strftime('%d/%m/%Y')}).",
-                }
-            )
-        elif 0 <= dias <= 10:
-            alertas.append(
-                {
-                    "nome": nome,
-                    "data_limite": limite.strftime("%d/%m/%Y"),
-                    "dias_restantes": dias,
-                    "gravidade": "danger",
-                    "mensagem": f"URGENTE: {nome} precisa tirar férias até {limite.strftime('%d/%m/%Y')}!",
-                }
-            )
-        elif dias < 0:
-            alertas.append(
-                {
-                    "nome": nome,
-                    "data_limite": limite.strftime("%d/%m/%Y"),
-                    "dias_restantes": dias,
-                    "gravidade": "expired",
-                    "mensagem": f"ATENÇÃO: Prazo limite vencido para {nome} em {limite.strftime('%d/%m/%Y')}!",
-                }
-            )
-    return alertas
-
-
 @router.get("/resumo")
 def resumo_dashboard(db=Depends(get_supabase)):
     """Retorna todos os dados exibidos no Dashboard em uma única chamada.
@@ -142,14 +97,11 @@ def resumo_dashboard(db=Depends(get_supabase)):
         )
         ids_ativos = {f["id"] for f in funcionarios_ativos}
 
-        # Férias: contagem de registros Agendado/Em Férias e alertas de prazo
-        ferias = _ler_paginado(
-            db.table("gestao_ferias").select("nome, data_inicio, data_retorno, data_limite, status")
-        )
+        # Férias: contagem de registros Agendado/Em Férias
+        ferias = _ler_paginado(db.table("gestao_ferias").select("data_inicio, data_retorno, status"))
         for f in ferias:
             f["status"] = _status_ferias(f.get("data_inicio"), f.get("data_retorno"), f.get("status"))
         ferias_ativas = sum(1 for f in ferias if f.get("status") in STATUS_FERIAS_ATIVAS)
-        alertas_ferias = _alertas_ferias(ferias)
 
         # ASO: classificação por vencimento (somente funcionários ativos).
         asos = [
@@ -186,7 +138,6 @@ def resumo_dashboard(db=Depends(get_supabase)):
             "ferias": {"ativas": ferias_ativas},
             "asos": aso_resumo,
             "cursos": cursos_resumo,
-            "alertas_ferias": alertas_ferias,
         }
         _cache["data"] = resultado
         _cache["ts"] = time.monotonic()

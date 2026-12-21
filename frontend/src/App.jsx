@@ -146,7 +146,7 @@ function AvisoArmazenamento() {
 
 const IDS_MODULOS = new Set([...MODULOS.map(m => m.id), 'dashboard']);
 
-// Polling de notificações e alertas de férias (a carga inicial segue imediata
+// Polling de notificações e alertas de SST (a carga inicial segue imediata
 // ao logar). 120 min reduz requisições; a geração no backend continua 1x/hora.
 const INTERVALO_POLL_NOTIF_MS = 120 * 60 * 1000; // 120 minutos
 
@@ -163,7 +163,6 @@ function App() {
   const [activeTab, setActiveTab] = useState(abaAtivaInicial);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [alerts, setAlerts] = useState([]);
   const [sstAlerts, setSstAlerts] = useState([]);
   const [notificacoes, setNotificacoes] = useState([]);
   const [notifErro, setNotifErro] = useState('');
@@ -267,16 +266,7 @@ function App() {
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
-  const fetchAlerts = useCallback(async () => {
-    try {
-      const res = await apiFetch(`${API_URL}/ferias/alertas`);
-      if (res.ok) {
-        const data = await res.json();
-        setAlerts(data);
-      }
-    } catch (err) {
-      console.error('Erro ao buscar alertas:', err);
-    }
+  const fetchSstAlerts = useCallback(async () => {
     try {
       if (usuario?.permissoes?.includes('sst')) {
         const res = await apiFetch(`${API_URL}/sst/alertas`);
@@ -300,18 +290,17 @@ function App() {
   useEffect(() => {
     if (!modoCampoUsuario) return;
     setNotificacoes([]);
-    setAlerts([]);
     setSstAlerts([]);
   }, [modoCampoUsuario]);
 
-  // Busca alertas de férias/SST ao carregar e a cada 120 minutos (antes: 300s
+  // Busca alertas de SST ao carregar e a cada 120 minutos (antes: 300s
   // — o polling curtinho multiplicava leituras completas das tabelas no Supabase).
   useEffect(() => {
     if (!usuario || modoCampoUsuario) return;
-    fetchAlerts();
-    const interval = setInterval(fetchAlerts, INTERVALO_POLL_NOTIF_MS); // 120 minutos
+    fetchSstAlerts();
+    const interval = setInterval(fetchSstAlerts, INTERVALO_POLL_NOTIF_MS); // 120 minutos
     return () => clearInterval(interval);
-  }, [usuario, modoCampoUsuario, fetchAlerts]);
+  }, [usuario, modoCampoUsuario, fetchSstAlerts]);
 
   const fetchNotifications = useCallback(async () => {
     if (!usuario?.email) return;
@@ -415,7 +404,7 @@ function App() {
   };
 
   const notificacoesNaoLidas = notificacoes.filter(n => !n.lida).length;
-  const totalSinos = notificacoesNaoLidas + alerts.length + sstAlerts.length;
+  const totalSinos = notificacoesNaoLidas + sstAlerts.length;
 
   // Pacote local é do usuário (celular pessoal): o mesmo dono mantém os dados
   // entre sessões; outro usuário no aparelho limpa (com aviso se houver
@@ -896,35 +885,6 @@ function App() {
                       )}
                     </div>
 
-                    {/* Seção: Alertas de prazos de férias */}
-                    <div className="py-2">
-                      <div className="px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                        <span>⚠️</span> Alertas de Prazos de Férias
-                        {alerts.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9px]">
-                            {alerts.length}
-                          </span>
-                        )}
-                      </div>
-                      {alerts.length === 0 ? (
-                        <p className="px-4 pb-3 text-center text-slate-400 text-sm">✅ Nenhum alerta pendente.</p>
-                      ) : (
-                        alerts.map((alert, idx) => (
-                          <div
-                            key={idx}
-                            className={`px-4 py-3 text-xs border-t flex gap-2 ${
-                              alert.gravidade === 'danger' || alert.gravidade === 'expired'
-                                ? 'bg-rose-50 text-rose-800'
-                                : 'bg-amber-50 text-amber-800'
-                            }`}
-                          >
-                            <span>{alert.gravidade === 'danger' || alert.gravidade === 'expired' ? '🚨' : '⚠️'}</span>
-                            <span>{typeof alert.mensagem === 'string' ? alert.mensagem : ''}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
                     {/* Seção: Alertas de SST */}
                     {sstAlerts.length > 0 && (
                       <div className="py-2">
@@ -983,8 +943,6 @@ function App() {
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
           <ErrorBoundary key={activeTab}>
             <ActiveComponent
-              alerts={alerts}
-              fetchAlerts={fetchAlerts}
               fetchNotifications={fetchNotifications}
               usuarioAtual={usuario}
               onUsuarioAtualizado={atualizarUsuarioAtual}

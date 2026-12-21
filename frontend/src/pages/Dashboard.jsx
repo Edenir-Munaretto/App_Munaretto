@@ -1,26 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Users, Palmtree, Stethoscope, ShieldAlert, GraduationCap } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Users, Palmtree, Stethoscope, GraduationCap } from 'lucide-react';
 import { API_URL, apiFetch } from '../api';
 
-function chaveAlerta(alert) {
-  return alert?.mensagem || `${alert?.nome || ''}|${alert?.data_limite || ''}`;
-}
-
-function deduplicarAlertas(listas) {
-  const vistos = new Set();
-  const unicos = [];
-  for (const lista of listas) {
-    for (const alert of lista || []) {
-      const chave = chaveAlerta(alert);
-      if (vistos.has(chave)) continue;
-      vistos.add(chave);
-      unicos.push(alert);
-    }
-  }
-  return unicos;
-}
-
-function Dashboard({ alerts }) {
+function Dashboard() {
   const [stats, setStats] = useState({
     funcionarios: 0,
     ferias: 0,
@@ -30,7 +12,6 @@ function Dashboard({ alerts }) {
     cursosProximos: 0,
     cursosVencidos: 0
   });
-  const [dashboardAlerts, setDashboardAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -59,21 +40,12 @@ function Dashboard({ alerts }) {
         cursosProximos: cursos['Próximo ao Vencimento'] || 0,
         cursosVencidos: cursos['Vencido'] || 0
       });
-      setDashboardAlerts(data.alertas_ferias || []);
     } catch (err) {
       console.error('Erro ao buscar estatísticas do dashboard:', err);
     } finally {
       setLoading(false);
     }
   };
-
-  // O prop (App.jsx) e o resumo agregado trazem os mesmos alertas de férias:
-  // deduplica mantendo o prop (mais fresco) e usa o resumo como fallback
-  // para quem tem permissão "dashboard" mas não "ferias".
-  const allAlerts = useMemo(
-    () => deduplicarAlertas([alerts, dashboardAlerts]),
-    [alerts, dashboardAlerts]
-  );
 
   const statCards = [
     {
@@ -152,60 +124,7 @@ function Dashboard({ alerts }) {
       </div>
 
       {/* Main Sections */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Alerts Section */}
-        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <h4 className="font-bold text-slate-800 flex items-center gap-2">
-              <ShieldAlert className="text-rose-500" />
-              Notificações e Prazos de Férias
-            </h4>
-            <span className="text-xs bg-rose-50 text-rose-600 px-2.5 py-0.5 rounded-full font-bold">
-              {allAlerts.length} Alertas
-            </span>
-          </div>
-
-          <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-            {allAlerts.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 space-y-2">
-                <span className="text-3xl">🎉</span>
-                <p className="text-sm font-semibold">Tudo em ordem!</p>
-                <p className="text-xs">Não há nenhuma data limite de férias próxima do vencimento.</p>
-              </div>
-            ) : (
-              allAlerts.slice(0, 5).map((alert, idx) => (
-                <div 
-                  key={idx} 
-                  className={`p-3.5 rounded-xl border flex gap-3 text-xs justify-between items-start transition-all ${
-                    alert.gravidade === 'danger' 
-                      ? 'bg-rose-50/50 border-rose-100 text-rose-900' 
-                      : alert.gravidade === 'expired'
-                      ? 'bg-red-50 border-red-200 text-red-950 font-medium'
-                      : 'bg-amber-50/50 border-amber-100 text-amber-900'
-                  }`}
-                >
-                  <div className="flex gap-2">
-                    <span className="text-base mt-0.5">
-                      {alert.gravidade === 'danger' || alert.gravidade === 'expired' ? '🚨' : '⚠️'}
-                    </span>
-                    <div>
-                      <p className="font-bold text-slate-800">{alert.nome}</p>
-                      <p className="mt-0.5 text-slate-600">{alert.mensagem}</p>
-                    </div>
-                  </div>
-                  <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
-                    alert.gravidade === 'danger' || alert.gravidade === 'expired'
-                      ? 'bg-rose-100 text-rose-700' 
-                      : 'bg-amber-100 text-amber-700'
-                  }`}>
-                    {alert.gravidade === 'expired' ? 'Expirado' : `${alert.dias_restantes} dias`}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-6">
 
         {/* Cursos / Treinamentos */}
         <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-4">

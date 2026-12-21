@@ -5,7 +5,7 @@ import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
 import { useFetchState } from '../hooks/useFetchState';
 
-function Ferias({ fetchAlerts, fetchNotifications, usuarioAtual }) {
+function Ferias({ fetchNotifications, usuarioAtual }) {
   const [records, setRecords] = useState([]);
   const [busca, setBusca] = useState('');
   const [proximoMes, setProximoMes] = useState(false);
@@ -140,7 +140,6 @@ function Ferias({ fetchAlerts, fetchNotifications, usuarioAtual }) {
           dias_utilizados: 0
         });
         fetchRecords();
-        fetchAlerts(); // Atualiza a contagem de alertas no header
         if (fetchNotifications) fetchNotifications(); // Atualiza notificações no header
       } else {
         showToast(erroDaResposta(resData, 'Erro ao agendar férias.'), 'error');
@@ -161,7 +160,6 @@ function Ferias({ fetchAlerts, fetchNotifications, usuarioAtual }) {
       if (res.ok) {
         showToast(`Status atualizado para ${novoStatus}.`);
         fetchRecords();
-        fetchAlerts();
       } else {
         showToast('Erro ao atualizar status.', 'error');
       }
@@ -184,7 +182,6 @@ function Ferias({ fetchAlerts, fetchNotifications, usuarioAtual }) {
         if (res.ok) {
           showToast('Agendamento excluído com sucesso.');
           fetchRecords();
-          fetchAlerts();
         } else {
           showToast('Erro ao excluir agendamento.', 'error');
         }
