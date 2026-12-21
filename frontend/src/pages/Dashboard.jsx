@@ -75,15 +75,8 @@ function Dashboard() {
   ];
 
   return (
-    <div className="space-y-6 relative pb-28">
+    <div className="space-y-6">
 
-      {/* Boneco / marca d'água */}
-      <img
-        src="/boneco-munaretto.png"
-        alt="Boneco Munaretto"
-        className="absolute bottom-0 right-0 h-40 w-auto object-contain opacity-90 pointer-events-none select-none"
-      />
-      
       {/* Welcome Card */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-primary-950 text-white rounded-2xl p-6 shadow-xl relative overflow-hidden">
         <div className="absolute right-0 bottom-0 top-0 w-1/3 bg-[radial-gradient(circle_at_right,rgba(14,144,233,0.15),transparent)] pointer-events-none" />
