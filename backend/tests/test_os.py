@@ -564,9 +564,12 @@ class TestMateriaisEPermissao:
         assert dados["lancamentos"][0]["produtos"]["nome"] == "Cimento CP-II 50kg"
         assert dados["lancamentos"][0]["usuario_email"]
 
-        # O detalhe expõe o contador para o botão "Ver todos os lançamentos".
+        # O detalhe expõe o contador e a lista completa dos lançamentos
+        # (a tela mostra todos, não apenas os 10 últimos).
         detalhe = os_gestor_client.get(f"/api/os/{os_id}").json()
         assert detalhe["materiais"]["total_lancamentos"] == 12
+        assert len(detalhe["ultimos_lancamentos"]) == 12
+        assert detalhe["ultimos_lancamentos"][0]["data_lancamento"] == "2026-09-21T10:00:00Z"
 
     def test_listar_materiais_campo_ve_apenas_propria_equipe(self, os_gestor_client, os_campo_client, db_fake):
         """A lista completa é acessível ao campo na O.S da própria equipe (para

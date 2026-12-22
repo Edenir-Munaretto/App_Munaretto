@@ -277,7 +277,7 @@ const LIMITE_LISTA_CAMPO = 500;
 /** Versão do pacote local: mudar quando os campos da listagem mudarem.
  *  No primeiro refresh após o deploy, os tablets atualizam todas as O.S uma vez
  *  (de forma controlada) em vez de depender do diff campo a campo. */
-const VERSAO_PACOTE = 2;
+const VERSAO_PACOTE = 3;
 
 /** Busca a lista de O.S com retry (falhas de rede/5xx são transitórias).
  *  `resumo=true`: o pacote de campo não precisa das colunas pesadas do

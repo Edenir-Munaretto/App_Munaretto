@@ -1263,7 +1263,7 @@ def _obter_detalhe_os(db, usuario: UsuarioAutenticado, os_id: int) -> dict:
     apontamento_aberto = (
         db.table("os_apontamentos").select("id, inicio").eq("os_id", os_id).is_("fim", "null").execute().data
     )
-    ultimos_lancamentos = (
+    ultimos_lancamentos = _ler_paginado(
         db.table("os_materiais")
         .select(
             "id, produto_id, quantidade_usada, quantidade_pecas, fator_usc, tipo_usc, codigo_servico, "
@@ -1271,9 +1271,6 @@ def _obter_detalhe_os(db, usuario: UsuarioAutenticado, os_id: int) -> dict:
         )
         .eq("os_id", os_id)
         .order("data_lancamento", desc=True)
-        .limit(10)
-        .execute()
-        .data
     )
 
     return {

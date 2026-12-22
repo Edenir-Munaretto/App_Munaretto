@@ -1009,7 +1009,7 @@ function TabChecklist({ osDetalhe, onAtualizado, mostrarToast, podeEditar }) {
 // Abas compartilhadas entre o drawer do gestor e a tela de campo (mobile)
 // ---------------------------------------------------------------------------
 
-function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEditar, podeEstornar, ehGestor = false }) {
+export function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEditar, podeEstornar, ehGestor = false }) {
   const [buscaProduto, setBuscaProduto] = useState('');
   const [produtoSelecionadoId, setProdutoSelecionadoId] = useState(null);
   const [qtd, setQtd] = useState(1);
@@ -1030,9 +1030,8 @@ function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEdita
   // usuário veja e possa estornar imediatamente o que ainda não sincronizou.
   const [pendentesLocais, setPendentesLocais] = useState([]);
 
-  // Lista COMPLETA de lançamentos (corrigir/excluir lançamentos antigos, que
-  // não aparecem em "Últimos lançamentos"). Carregada sob demanda do servidor;
-  // offline cai no snapshot do pacote local.
+  // Lista completa de lançamentos no modal (busca, correção e estorno).
+  // Carregada sob demanda do servidor; offline usa o snapshot do pacote local.
   const [verTodosAberto, setVerTodosAberto] = useState(false);
   const [lancamentosTodos, setLancamentosTodos] = useState([]);
   const [lancamentosDoPacote, setLancamentosDoPacote] = useState(false); // exibindo fallback local
@@ -1189,7 +1188,7 @@ function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEdita
       linha.id_local = idLocal;
       linha.pendente_local = true; // aguardando sincronização (estorno local)
     }
-    local.ultimos_lancamentos = [linha, ...(local.ultimos_lancamentos || [])].slice(0, 10);
+    local.ultimos_lancamentos = [linha, ...(local.ultimos_lancamentos || [])];
     await salvarDetalheLocal(local);
   };
 
@@ -1635,7 +1634,7 @@ function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEdita
       <div>
         <p className="text-xs font-bold text-slate-400 uppercase mb-1.5">Últimos lançamentos</p>
         <div className="space-y-1">
-          {lancamentosVisao.slice(0, 8).map(l => {
+          {lancamentosVisao.map(l => {
             const pecas = Number(l.quantidade_pecas || 0);
             const fator = Number(l.fator_usc || 0);
             const nome = l.produtos?.nome || l.produto_nome || '';
@@ -1683,9 +1682,8 @@ function TabInsumos({ osDetalhe, produtos, onAtualizado, mostrarToast, podeEdita
           )}
         </div>
 
-        {/* Lista completa: localiza lançamentos antigos para corrigir/excluir
-            (os "últimos" mostram só os 8 mais recentes). O campo acessa apenas
-            em O.S em execução; editar é exclusivo do gestor. */}
+        {/* Modal com a lista completa para busca, correção e estorno.
+            O campo acessa apenas em O.S em execução; editar é exclusivo do gestor. */}
         {podeVerLancamentos && (() => {
           const total = Number(osDetalhe.materiais?.total_lancamentos);
           const rotulo = Math.max(Number.isFinite(total) ? total : 0, lancamentosVisao.length);
