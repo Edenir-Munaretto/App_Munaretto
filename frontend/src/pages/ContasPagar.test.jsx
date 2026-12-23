@@ -120,9 +120,12 @@ async function definirValor(input, valor) {
 
 beforeEach(() => {
   apiFetchMock.mockReset();
-  apiFetchMock.mockImplementation(async (url) => {
+  apiFetchMock.mockImplementation(async (url, options = {}) => {
     if (url.includes('/contas-pagar/?')) {
       return { ok: true, headers: { get: () => '1' }, json: async () => [TITULO] };
+    }
+    if (url.endsWith('/contas-pagar/') && options.method === 'POST') {
+      return { ok: true, json: async () => ({ id: 2, codigo: 'CP-2026-0002' }) };
     }
     if (url.includes('/contas-pagar/resumo')) {
       return {
@@ -214,5 +217,38 @@ describe('ContasPagar', () => {
     expect(parcelaFinal).toBeTruthy();
     expect(parcelaFinal.value).toBe('900');
     expect(parcelaFinal.disabled).toBe(true);
+  });
+
+  it('permite digitar, selecionar fornecedor e salvar o novo título com o vínculo', async () => {
+    await montar();
+    await clicar(botaoPorTexto('Novo título'));
+
+    const inputFornecedor = inputPorNome('fornecedor_busca');
+    expect(inputFornecedor).toBeTruthy();
+    expect(inputFornecedor.placeholder).toContain('CNPJ');
+
+    await definirValor(inputFornecedor, 'alfa');
+    const opcoes = [...container.querySelectorAll('ul button')];
+    expect(opcoes).toHaveLength(1);
+    expect(opcoes[0].textContent).toContain('Fornecedor Alfa');
+
+    await act(async () => {
+      opcoes[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(inputFornecedor.value).toBe('Fornecedor Alfa');
+    expect(container.querySelector('ul')).toBeNull();
+
+    await definirValor(inputPorNome('valor_total'), '100');
+    await clicar(botaoPorTexto('Criar título'));
+
+    const chamada = apiFetchMock.mock.calls.find(
+      ([url, options]) => url.endsWith('/contas-pagar/') && options?.method === 'POST',
+    );
+    expect(chamada).toBeTruthy();
+    const corpo = JSON.parse(chamada[1].body);
+    expect(corpo.fornecedor_id).toBe(1);
+    expect(corpo.fornecedor_nome).toBeNull();
+    expect(corpo.parcelas).toHaveLength(1);
+    expect(corpo.parcelas[0].valor).toBe(100);
   });
 });

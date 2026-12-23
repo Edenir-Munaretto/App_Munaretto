@@ -23,6 +23,7 @@ import { API_URL, apiFetch, erroDaResposta } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
 import ContasPagarRelatorios from '../components/ContasPagarRelatorios';
+import FornecedorAutocomplete from '../components/FornecedorAutocomplete';
 import { baixarArquivoAutenticado } from '../utils/abrirPdf';
 import {
   FORMAS_PAGAMENTO,
@@ -99,6 +100,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
   const [form, setForm] = useState(() => ({
     fornecedor_id: existente?.fornecedor_id ? String(existente.fornecedor_id) : '',
     fornecedor_nome: existente?.fornecedor_nome || '',
+    fornecedor_busca: existente?.fornecedor_nome || '',
     cnpj: existente?.cnpj || '',
     tipo_documento: existente?.tipo_documento || 'Nota Fiscal',
     numero_nf: existente?.numero_nf || '',
@@ -207,6 +209,16 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
     });
   };
 
+  const aplicarFornecedor = (fornecedor, texto = '') => {
+    setForm((atual) => ({
+      ...atual,
+      fornecedor_id: fornecedor ? String(fornecedor.id) : '',
+      fornecedor_nome: fornecedor ? fornecedor.nome : '',
+      cnpj: fornecedor ? fornecedor.cpf_cnpj || '' : '',
+      fornecedor_busca: fornecedor ? fornecedor.nome : texto || '',
+    }));
+  };
+
   const salvarNovoFornecedor = async () => {
     if (!novoFornecedor?.nome?.trim()) {
       showToast('Informe o nome do fornecedor.', 'error');
@@ -226,9 +238,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
         showToast(erroDaResposta(corpo, 'Erro ao criar fornecedor.'), 'error');
         return;
       }
-      alterar('fornecedor_id', String(corpo.id));
-      alterar('fornecedor_nome', corpo.nome);
-      alterar('cnpj', corpo.cpf_cnpj || '');
+      aplicarFornecedor(corpo, corpo.nome);
       setNovoFornecedor(null);
       onFornecedorCriado?.();
       showToast('Fornecedor cadastrado e selecionado.');
@@ -240,8 +250,8 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
   const salvar = async (e) => {
     e.preventDefault();
     if (bloqueado) return;
-    if (!form.fornecedor_id && !form.fornecedor_nome?.trim()) {
-      showToast('Selecione ou cadastre um fornecedor.', 'error');
+    if (!form.fornecedor_id) {
+      showToast('Selecione um fornecedor da lista ou cadastre com + Novo fornecedor.', 'error');
       return;
     }
     const valorTotal = Number(form.valor_total) || 0;
@@ -255,9 +265,9 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
       return;
     }
     const payload = {
-      fornecedor_id: form.fornecedor_id ? Number(form.fornecedor_id) : null,
-      fornecedor_nome: form.fornecedor_id ? null : form.fornecedor_nome.trim(),
-      cnpj: form.fornecedor_id ? null : form.cnpj.trim() || null,
+      fornecedor_id: Number(form.fornecedor_id),
+      fornecedor_nome: null,
+      cnpj: null,
       tipo_documento: form.tipo_documento,
       numero_nf: form.numero_nf.trim() || null,
       data_emissao: form.data_emissao || null,
@@ -328,23 +338,20 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Fornecedor *</label>
               <div className="flex gap-2">
-                <select
-                  value={form.fornecedor_id}
-                  onChange={(e) => alterar('fornecedor_id', e.target.value)}
-                  disabled={bloqueado}
-                  className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white disabled:bg-slate-100"
-                >
-                  <option value="">Selecione...</option>
-                  {fornecedores.map((fornecedor) => (
-                    <option key={fornecedor.id} value={fornecedor.id}>
-                      {fornecedor.nome}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex-1 min-w-0">
+                  <FornecedorAutocomplete
+                    fornecedores={fornecedores}
+                    value={form.fornecedor_id}
+                    disabled={bloqueado}
+                    onChange={aplicarFornecedor}
+                  />
+                </div>
                 {!bloqueado && (
                   <button
                     type="button"
-                    onClick={() => setNovoFornecedor({ nome: '', cpf_cnpj: '' })}
+                    onClick={() =>
+                      setNovoFornecedor({ nome: form.fornecedor_busca?.trim() || '', cpf_cnpj: '' })
+                    }
                     className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
                     title="Cadastrar novo fornecedor"
                   >
