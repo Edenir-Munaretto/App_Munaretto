@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Palmtree, Stethoscope, GraduationCap } from 'lucide-react';
+import { Users, Palmtree, Stethoscope, GraduationCap, Wallet } from 'lucide-react';
 import { API_URL, apiFetch } from '../api';
+import { formatarMoeda } from '../utils/contasPagar';
 
-function Dashboard() {
+function Dashboard({ usuarioAtual }) {
   const [stats, setStats] = useState({
     funcionarios: 0,
     ferias: 0,
@@ -13,10 +14,35 @@ function Dashboard() {
     cursosVencidos: 0
   });
   const [loading, setLoading] = useState(true);
+  const [contasResumo, setContasResumo] = useState(null);
+  const [contasLoading, setContasLoading] = useState(false);
+  const podeContasPagar = Boolean(usuarioAtual?.permissoes?.includes('contas_pagar'));
 
   useEffect(() => {
     fetchStats();
   }, []);
+
+  useEffect(() => {
+    if (!podeContasPagar) {
+      setContasResumo(null);
+      return;
+    }
+    let ativo = true;
+    (async () => {
+      try {
+        setContasLoading(true);
+        const res = await apiFetch(`${API_URL}/contas-pagar/resumo`, { retry: 1 });
+        if (res.ok && ativo) setContasResumo(await res.json());
+      } catch (err) {
+        console.error('Erro ao buscar resumo de contas a pagar:', err);
+      } finally {
+        if (ativo) setContasLoading(false);
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [podeContasPagar]);
 
   const fetchStats = async () => {
     try {
@@ -115,6 +141,36 @@ function Dashboard() {
           );
         })}
       </div>
+
+      {podeContasPagar && (
+        <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
+            <h4 className="font-bold text-slate-800 flex items-center gap-2">
+              <Wallet className="text-primary-500" size={20} />
+              Contas a Pagar
+            </h4>
+            <span className="text-[10px] font-bold text-slate-400 uppercase">Resumo do módulo</span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              ['Vence hoje', contasResumo?.vence_hoje, 'border-l-amber-500'],
+              ['Próximos 7 dias', contasResumo?.proximos_7_dias, 'border-l-sky-500'],
+              ['Atrasados', contasResumo?.atrasados, 'border-l-rose-500'],
+              ['Pago no mês', contasResumo?.pago_no_mes, 'border-l-emerald-500'],
+            ].map(([rotulo, card, borda]) => (
+              <div key={rotulo} className={`rounded-xl bg-slate-50 border border-slate-100 border-l-4 ${borda} p-3`}>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">{rotulo}</p>
+                {contasLoading ? (
+                  <div className="h-6 w-24 bg-slate-200 animate-pulse rounded mt-1" />
+                ) : (
+                  <p className="font-black text-slate-800 mt-1">{formatarMoeda(card?.valor || 0)}</p>
+                )}
+                <p className="text-[10px] text-slate-500">{card?.quantidade || 0} registro(s)</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Main Sections */}
       <div className="grid grid-cols-1 gap-6">

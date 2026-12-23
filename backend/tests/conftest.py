@@ -119,6 +119,13 @@ def _montar_dados_banco():
         "inspecao_fotos": [],
         "inspecao_assinantes": [],
         "inspecao_sync_ops": [],
+        # Módulo Contas a Pagar
+        "fornecedores": [],
+        "contas_pagar": [],
+        "contas_pagar_parcelas": [],
+        "contas_pagar_baixas": [],
+        "contas_pagar_recorrencias": [],
+        "contas_pagar_historico": [],
     }
 
 
@@ -328,4 +335,18 @@ def inspecoes_ambos_client(client, db_fake):
         "ambos.inspecoes@munaretto.com",
         "senhaAmbosInspecoes123",
         ["inspecoes", "inspecoes_campo"],
+    )
+
+
+@pytest.fixture
+def contas_pagar_client(client, db_fake):
+    """Usuário com permissão apenas do módulo 'contas_pagar'."""
+    return _criar_e_logar(
+        client,
+        db_fake,
+        98,
+        "Financeiro Contas a Pagar",
+        "contas.pagar@munaretto.com",
+        "senhaContasPagar123",
+        ["contas_pagar"],
     )

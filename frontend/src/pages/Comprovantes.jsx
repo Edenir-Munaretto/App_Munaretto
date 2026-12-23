@@ -67,7 +67,7 @@ function formatDate(dateStr) {
   return dateStr;
 }
 
-function Comprovantes() {
+function Comprovantes({ usuarioAtual, onAbrirContaPagar }) {
   const [comprovantes, setComprovantes] = useState([]);
   const [busca, setBusca] = useState('');
   const [dataInicio, setDataInicio] = useState('');
@@ -611,6 +611,8 @@ function Comprovantes() {
               c={c}
               onEditar={() => openEditModal(c)}
               onExcluir={() => setExcluindoId(c.id)}
+              podeAbrirContasPagar={Boolean(usuarioAtual?.permissoes?.includes('contas_pagar'))}
+              onAbrirContasPagar={() => onAbrirContaPagar?.(c.conta_pagar_id)}
             />
           ))
         )}
@@ -835,7 +837,7 @@ function Comprovantes() {
 }
 
 // Card individual memoizado: só re-renderiza se `c` (ou as callbacks) mudarem.
-const ComprovanteCard = React.memo(({ c, onEditar, onExcluir }) => {
+const ComprovanteCard = React.memo(({ c, onEditar, onExcluir, podeAbrirContasPagar, onAbrirContasPagar }) => {
   const isNF = c.tipo_documento === 'Nota Fiscal';
   const isImposto = c.tipo_documento === 'Imposto';
   const pessoaFisica = ehPessoaFisica(c);
@@ -868,6 +870,11 @@ const ComprovanteCard = React.memo(({ c, onEditar, onExcluir }) => {
           <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full border ${badgeColor}`}>
             {c.tipo_documento}
           </span>
+          {c.conta_pagar_id && (
+            <span className="px-2 py-0.5 text-[9px] font-bold rounded-full border bg-primary-50 text-primary-700 border-primary-100">
+              Contas a Pagar
+            </span>
+          )}
           {isNF && pessoaFisica && (
             <span className="px-2 py-0.5 text-[9px] font-bold rounded-full border bg-slate-50 text-slate-600 border-slate-200">
               PF
@@ -883,18 +890,38 @@ const ComprovanteCard = React.memo(({ c, onEditar, onExcluir }) => {
           )}
         </div>
         <div className="flex gap-1 print:hidden">
-          <button
-            onClick={onEditar}
-            className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-primary-600 rounded hover:bg-slate-50 transition-all cursor-pointer"
-          >
-            <Edit2 size={14} />
-          </button>
-          <button
-            onClick={onExcluir}
-            className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded hover:bg-slate-50 transition-all cursor-pointer"
-          >
-            <Trash2 size={14} />
-          </button>
+          {c.conta_pagar_id ? (
+            podeAbrirContasPagar && onAbrirContasPagar ? (
+              <button
+                type="button"
+                onClick={onAbrirContasPagar}
+                className="h-10 px-3 flex items-center gap-1.5 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-bold transition-all cursor-pointer"
+                title="Abrir título no Contas a Pagar"
+              >
+                <FileText size={14} />
+                Abrir título
+              </button>
+            ) : (
+              <span className="text-[10px] font-semibold text-slate-400 px-2 py-1">
+                Gerado por Contas a Pagar
+              </span>
+            )
+          ) : (
+            <>
+              <button
+                onClick={onEditar}
+                className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-primary-600 rounded hover:bg-slate-50 transition-all cursor-pointer"
+              >
+                <Edit2 size={14} />
+              </button>
+              <button
+                onClick={onExcluir}
+                className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded hover:bg-slate-50 transition-all cursor-pointer"
+              >
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
         </div>
       </div>
 

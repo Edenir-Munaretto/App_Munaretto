@@ -6,6 +6,7 @@ export const MODULOS = [
   { id: 'fluxo', label: 'Gestão Usinas' },
   { id: 'documentos', label: 'Documentos' },
   { id: 'comprovantes', label: 'Contabilidade' },
+  { id: 'contas_pagar', label: 'Contas a Pagar' },
   { id: 'recebimentos', label: 'Controle Recebimentos' },
   { id: 'devolucoes_celesc', label: 'Devoluções Celesc' },
   { id: 'materiais', label: 'Materiais por Cliente' },

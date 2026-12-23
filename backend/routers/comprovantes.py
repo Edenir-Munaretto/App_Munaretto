@@ -224,6 +224,8 @@ class ComprovanteCreate(BaseModel):
 class ComprovanteResponse(ComprovanteCreate):
     id: int
     data_registro: str
+    conta_pagar_id: int | None = None
+    conta_pagar_baixa_id: int | None = None
 
 
 @router.get("/", response_model=list[ComprovanteResponse])
@@ -689,9 +691,17 @@ def criar_comprovante(comprovante: ComprovanteCreate, db=Depends(get_supabase)):
 def atualizar_comprovante(comprovante_id: int, comprovante: ComprovanteCreate, db=Depends(get_supabase)):
     """Atualiza um comprovante existente."""
     try:
-        check = db.table("comprovantes").select("id").eq("id", comprovante_id).execute()
+        check = db.table("comprovantes").select("id, conta_pagar_id").eq("id", comprovante_id).execute()
         if not check.data:
             raise HTTPException(status_code=404, detail="Comprovante não encontrado.")
+        if check.data[0].get("conta_pagar_id"):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Comprovante gerado pelo Contas a Pagar não pode ser editado manualmente. "
+                    "Corrija ou estorne a baixa."
+                ),
+            )
 
         payload = comprovante.model_dump()
         # Higieniza strings vazias para None, evitando erros em campos opcionais e do tipo data
@@ -713,9 +723,17 @@ def atualizar_comprovante(comprovante_id: int, comprovante: ComprovanteCreate, d
 def excluir_comprovante(comprovante_id: int, db=Depends(get_supabase)):
     """Exclui um comprovante do sistema."""
     try:
-        check = db.table("comprovantes").select("id").eq("id", comprovante_id).execute()
+        check = db.table("comprovantes").select("id, conta_pagar_id").eq("id", comprovante_id).execute()
         if not check.data:
             raise HTTPException(status_code=404, detail="Comprovante não encontrado.")
+        if check.data[0].get("conta_pagar_id"):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Comprovante gerado pelo Contas a Pagar não pode ser excluído manualmente. "
+                    "Corrija ou estorne a baixa."
+                ),
+            )
 
         db.table("comprovantes").delete().eq("id", comprovante_id).execute()
         return {"status": "success", "message": "Comprovante excluído com sucesso."}

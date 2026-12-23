@@ -21,6 +21,7 @@ import {
   ClipboardCheck,
   Package,
   PackageCheck,
+  Wallet,
 } from 'lucide-react';
 
 // Importando as páginas
@@ -31,6 +32,7 @@ import Ferias from './pages/Ferias';
 import FluxoCaixa from './pages/FluxoCaixa';
 import GeradorDocumentos from './pages/GeradorDocumentos';
 import Comprovantes from './pages/Comprovantes';
+import ContasPagar from './pages/ContasPagar';
 import Recebimentos from './pages/Recebimentos';
 import DevolucoesCelesc from './pages/DevolucoesCelesc';
 import MateriaisPorCliente from './pages/MateriaisPorCliente';
@@ -57,6 +59,7 @@ const ICONES = {
   fluxo: LineChart,
   documentos: FileText,
   comprovantes: Receipt,
+  contas_pagar: Wallet,
   recebimentos: Banknote,
   devolucoes_celesc: PackageCheck,
   materiais: Package,
@@ -75,6 +78,7 @@ const COMPONENTES = {
   fluxo: FluxoCaixa,
   documentos: GeradorDocumentos,
   comprovantes: Comprovantes,
+  contas_pagar: ContasPagar,
   recebimentos: Recebimentos,
   devolucoes_celesc: DevolucoesCelesc,
   materiais: MateriaisPorCliente,
@@ -161,6 +165,7 @@ function abaAtivaInicial() {
 
 function App() {
   const [activeTab, setActiveTab] = useState(abaAtivaInicial);
+  const [contaPagarAlvo, setContaPagarAlvo] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sstAlerts, setSstAlerts] = useState([]);
@@ -387,6 +392,9 @@ function App() {
     }
     if (n.tipo === 'documento_veiculo' && n.veiculo_documento_id) {
       setActiveTab('manutencao');
+    }
+    if (n.tipo === 'contas_pagar') {
+      setActiveTab('contas_pagar');
     }
   };
 
@@ -946,6 +954,12 @@ function App() {
               fetchNotifications={fetchNotifications}
               usuarioAtual={usuario}
               onUsuarioAtualizado={atualizarUsuarioAtual}
+              contaInicialId={contaPagarAlvo}
+              onContaInicialTratada={() => setContaPagarAlvo(null)}
+              onAbrirContaPagar={(id) => {
+                setContaPagarAlvo(id);
+                setActiveTab('contas_pagar');
+              }}
             />
           </ErrorBoundary>
         </div>

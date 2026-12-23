@@ -14,6 +14,7 @@ from routers import (
     certificados,
     clientes,
     comprovantes,
+    contas_pagar,
     dashboard,
     desligamentos_os,
     devolucoes_celesc,
@@ -134,6 +135,7 @@ app.include_router(ferias.router, prefix="/api/ferias", tags=["Gestão de Féria
 app.include_router(fluxo_caixa.router, prefix="/api/fluxo-caixa", tags=["Fluxo de Caixa"])
 app.include_router(documentos.router, prefix="/api/documentos", tags=["Documentos"])
 app.include_router(comprovantes.router, prefix="/api/comprovantes", tags=["Comprovantes"])
+app.include_router(contas_pagar.router, prefix="/api/contas-pagar", tags=["Contas a Pagar"])
 app.include_router(recebimentos.router, prefix="/api/recebimentos", tags=["Controle de Recebimentos"])
 app.include_router(usuarios.router, prefix="/api/usuarios", tags=["Configurações / Usuários"])
 app.include_router(notificacoes.router, prefix="/api/notificacoes", tags=["Notificações"])

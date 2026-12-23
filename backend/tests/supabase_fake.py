@@ -294,6 +294,8 @@ class _RpcQuery:
             return _Resposta(self._os_contadores())
         if self.funcao == "obras_contadores":
             return _Resposta(self._obras_contadores())
+        if self.funcao == "criar_baixas_com_comprovantes":
+            return _Resposta(self._criar_baixas_com_comprovantes())
         raise Exception(f"RPC desconhecida no fake: {self.funcao}")
 
     def _os_contadores(self):
@@ -345,6 +347,81 @@ class _RpcQuery:
                 if chave in reg:
                     reg[chave] += materiais.get(os_row.get("id"), 0.0)
         return [{"obra_id": oid, **reg} for oid, reg in agregados.items()]
+
+    def _criar_baixas_com_comprovantes(self):
+        itens = self.parametros.get("p_baixas") or []
+        baixas = self.dados.setdefault("contas_pagar_baixas", [])
+        comprovantes = self.dados.setdefault("comprovantes", [])
+        historico = self.dados.setdefault("contas_pagar_historico", [])
+        resultados = []
+        for item in itens:
+            chave = item.get("idempotency_key")
+            existente = None
+            if chave:
+                existente = next((b for b in baixas if b.get("idempotency_key") == chave), None)
+            if existente is not None:
+                resultados.append(
+                    {
+                        "baixa_id": existente["id"],
+                        "comprovante_id": existente.get("comprovante_id"),
+                        "parcela_id": existente.get("parcela_id"),
+                        "idempotency_key": chave,
+                        "existente": True,
+                    }
+                )
+                continue
+            agora = _proximo_timestamp()
+            baixa = {
+                "id": max((b["id"] for b in baixas), default=0) + 1,
+                "conta_id": item.get("conta_id"),
+                "parcela_id": item.get("parcela_id"),
+                "data_pagamento": item.get("data_pagamento"),
+                "valor_pago": item.get("valor_pago"),
+                "juros": item.get("juros") or 0,
+                "multa": item.get("multa") or 0,
+                "desconto": item.get("desconto") or 0,
+                "forma_pagamento": item.get("forma_pagamento"),
+                "observacao": item.get("observacao"),
+                "comprovante_id": None,
+                "idempotency_key": chave,
+                "usuario": item.get("usuario"),
+                "created_at": agora,
+                "updated_at": agora,
+            }
+            baixas.append(baixa)
+            comp = dict(item.get("comprovante") or {})
+            comp.update(
+                {
+                    "id": max((c["id"] for c in comprovantes), default=0) + 1,
+                    "conta_pagar_id": item.get("conta_id"),
+                    "conta_pagar_baixa_id": baixa["id"],
+                    "data_registro": _proximo_timestamp(),
+                }
+            )
+            comprovantes.append(comp)
+            baixa["comprovante_id"] = comp["id"]
+            hist = item.get("historico") or {}
+            if hist.get("acao"):
+                historico.append(
+                    {
+                        "id": max((h["id"] for h in historico), default=0) + 1,
+                        "conta_id": item.get("conta_id"),
+                        "acao": hist.get("acao"),
+                        "detalhes": hist.get("detalhes"),
+                        "usuario": hist.get("usuario"),
+                        "created_at": _proximo_timestamp(),
+                    }
+                )
+            resultados.append(
+                {
+                    "baixa_id": baixa["id"],
+                    "comprovante_id": comp["id"],
+                    "parcela_id": item.get("parcela_id"),
+                    "idempotency_key": chave,
+                    "existente": False,
+                }
+            )
+        return resultados
 
 
 class SupabaseFake:

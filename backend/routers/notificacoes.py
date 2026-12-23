@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from auth import UsuarioAutenticado, get_current_user
 from supabase_client import get_supabase
+from utils import contas_pagar_dados as dados_contas_pagar
 from utils.paginacao import em_lotes
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ def _executar_geradores_se_necessario(db) -> None:
             return
         _gerar_lembretes_ferias(db)
         _gerar_lembretes_documentos_veiculos(db)
+        _gerar_lembretes_contas_pagar(db)
         _ultima_geracao = time.monotonic()
     finally:
         _trava_geracao.release()
@@ -283,6 +285,57 @@ def _gerar_lembretes_documentos_veiculos(db) -> None:
                 ).execute()
     except Exception as e:
         logger.warning(f"Erro ao gerar lembretes de documentos de veículos: {e}")
+
+
+def _brl_contas_pagar(valor) -> str:
+    texto = f"{float(valor or 0):,.2f}"
+    return "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _gerar_lembretes_contas_pagar(db) -> None:
+    try:
+        destinatarios = db.table("usuarios").select("email, permissoes").eq("ativo", True).execute()
+        alvos = [u["email"] for u in (destinatarios.data or []) if "contas_pagar" in (u.get("permissoes") or [])]
+        if not alvos:
+            return
+        hoje = dados_contas_pagar.hoje_brasil()
+        titulos = dados_contas_pagar.carregar_titulos(db, ativo=True, hoje=hoje)
+        abertas = dados_contas_pagar.parcelas_abertas(titulos, hoje)
+        vencidas = [r for r in abertas if r["dias_atraso"] > 0]
+        proximas = [r for r in abertas if r["dias_atraso"] == 0 and 0 <= r["dias_para_vencer"] <= 7]
+        if not vencidas and not proximas:
+            return
+        total_vencido = dados_contas_pagar.somar_moeda(vencidas, "saldo")
+        total_proximo = dados_contas_pagar.somar_moeda(proximas, "saldo")
+        data_ref = hoje.strftime("%d/%m/%Y")
+        titulo = "Contas a Pagar — vencimentos"
+        mensagem = (
+            f"Em {data_ref}: {len(vencidas)} parcela(s) vencida(s) ({_brl_contas_pagar(total_vencido)}) e "
+            f"{len(proximas)} parcela(s) vencendo nos próximos 7 dias ({_brl_contas_pagar(total_proximo)})."
+        )
+        existentes = (
+            db.table("notificacoes")
+            .select("destinatario, mensagem")
+            .eq("tipo", "contas_pagar")
+            .execute()
+        )
+        existentes_set = {(n.get("destinatario"), n.get("mensagem")) for n in (existentes.data or [])}
+        for alvo in alvos:
+            if (alvo, mensagem) in existentes_set:
+                continue
+            db.table("notificacoes").insert(
+                {
+                    "tipo": "contas_pagar",
+                    "titulo": titulo,
+                    "mensagem": mensagem,
+                    "destinatario": alvo,
+                    "lida": False,
+                    "criada_por": "Sistema",
+                    "created_at": dados_contas_pagar.agora_fuso_brasil().isoformat(),
+                }
+            ).execute()
+    except Exception as e:
+        logger.warning(f"Erro ao gerar lembretes de contas a pagar: {e}")
 
 
 @router.get("/", response_model=list[NotificacaoResponse])
