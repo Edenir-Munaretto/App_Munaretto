@@ -8,6 +8,7 @@ import {
   somarMesesISO,
   somarParcelas,
   validarParcelas,
+  valorLiquidoTitulo,
 } from './contasPagar';
 
 describe('contasPagar utils', () => {
@@ -22,6 +23,13 @@ describe('contasPagar utils', () => {
     expect(parcelas.map((p) => p.data_vencimento)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
     expect(parcelas.map((p) => p.valor)).toEqual([33.33, 33.33, 33.34]);
     expect(somarParcelas(parcelas)).toBe(100);
+  });
+
+  it('calcula o valor líquido do título para parcela única', () => {
+    expect(valorLiquidoTitulo(1000, 100)).toBe(900);
+    expect(valorLiquidoTitulo(100.555, 0)).toBe(100.56);
+    expect(valorLiquidoTitulo('', 0)).toBe(0);
+    expect(valorLiquidoTitulo(50, 80)).toBe(0);
   });
 
   it('divide valor líquido com desconto', () => {

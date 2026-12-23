@@ -105,6 +105,19 @@ function botaoPorTexto(texto) {
   return [...container.querySelectorAll('button')].find((botao) => botao.textContent.includes(texto));
 }
 
+function inputPorNome(nome) {
+  return container.querySelector(`input[name="${nome}"]`);
+}
+
+async function definirValor(input, valor) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  await act(async () => {
+    setter.call(input, valor);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {});
+}
+
 beforeEach(() => {
   apiFetchMock.mockReset();
   apiFetchMock.mockImplementation(async (url) => {
@@ -167,5 +180,39 @@ describe('ContasPagar', () => {
     await clicar(botaoPorTexto('Relatórios'));
     expect(container.textContent).toContain('Central de Relatórios');
     expect(container.textContent).toContain('Posição em Aberto');
+  });
+
+  it('calcula automaticamente o valor da parcela única e libera edição com várias parcelas', async () => {
+    await montar();
+    await clicar(botaoPorTexto('Novo título'));
+
+    const inputTotal = inputPorNome('valor_total');
+    const inputDesconto = inputPorNome('desconto');
+    const parcelaInicial = container.querySelector('input[title*="calculado"]');
+    expect(parcelaInicial).toBeTruthy();
+    expect(parcelaInicial.disabled).toBe(true);
+    expect(container.textContent).toContain('calculado automaticamente');
+
+    await definirValor(inputTotal, '1000');
+    expect(parcelaInicial.value).toBe('1000');
+    await definirValor(inputDesconto, '100');
+    expect(parcelaInicial.value).toBe('900');
+
+    await definirValor(inputPorNome('quantidade_parcelas'), '3');
+    await clicar(botaoPorTexto('Gerar parcelas'));
+    const camposParcela = [...container.querySelectorAll('input[title="Valor da parcela"]')];
+    expect(camposParcela).toHaveLength(3);
+    expect(camposParcela.map((campo) => campo.value)).toEqual(['300', '300', '300']);
+    expect(camposParcela.every((campo) => !campo.disabled)).toBe(true);
+
+    const botoesRemover = () => [...container.querySelectorAll('button[title="Remover parcela"]')];
+    await clicar(botoesRemover()[0]);
+    expect(container.querySelectorAll('input[title="Valor da parcela"]')).toHaveLength(2);
+    await clicar(botoesRemover()[0]);
+
+    const parcelaFinal = container.querySelector('input[title*="calculado"]');
+    expect(parcelaFinal).toBeTruthy();
+    expect(parcelaFinal.value).toBe('900');
+    expect(parcelaFinal.disabled).toBe(true);
   });
 });

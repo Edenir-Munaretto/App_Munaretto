@@ -36,6 +36,7 @@ import {
   novoIdempotencyKey,
   rotuloFormaPagamento,
   validarParcelas,
+  valorLiquidoTitulo,
 } from '../utils/contasPagar';
 import { nomeArquivoRelatorio } from '../utils/contasPagarRelatorios';
 
@@ -108,15 +109,25 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
     desconto: existente?.desconto ?? 0,
     data_vencimento: existente?.data_vencimento ? String(existente.data_vencimento).slice(0, 10) : hojeISO(),
   }));
-  const [parcelas, setParcelas] = useState(() =>
-    existente?.parcelas?.length
+  const [parcelas, setParcelas] = useState(() => {
+    const iniciais = existente?.parcelas?.length
       ? existente.parcelas.map((p) => ({
           numero: p.numero,
           data_vencimento: String(p.data_vencimento).slice(0, 10),
           valor: p.valor,
         }))
-      : [{ numero: 1, data_vencimento: String(existente?.data_vencimento || hojeISO()).slice(0, 10), valor: existente?.valor_total ?? '' }],
-  );
+      : [
+          {
+            numero: 1,
+            data_vencimento: String(existente?.data_vencimento || hojeISO()).slice(0, 10),
+            valor: existente?.valor_total ?? '',
+          },
+        ];
+    return iniciais.length === 1
+      ? [{ ...iniciais[0], valor: valorLiquidoTitulo(existente?.valor_total ?? '', existente?.desconto ?? 0) }]
+      : iniciais;
+  });
+  const parcelaUnica = parcelas.length === 1;
   const [quantidadeParcelas, setQuantidadeParcelas] = useState(1);
   const [historico, setHistorico] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -138,7 +149,18 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
     };
   }, [existente?.id]);
 
-  const alterar = (campo, valor) => setForm((atual) => ({ ...atual, [campo]: valor }));
+  const alterar = (campo, valor) => {
+    setForm((atual) => ({ ...atual, [campo]: valor }));
+    if ((campo === 'valor_total' || campo === 'desconto') && parcelas.length === 1) {
+      const total = campo === 'valor_total' ? valor : form.valor_total;
+      const desconto = campo === 'desconto' ? valor : form.desconto;
+      setParcelas((atuais) =>
+        atuais.length === 1
+          ? [{ ...atuais[0], valor: valorLiquidoTitulo(total, desconto) }]
+          : atuais,
+      );
+    }
+  };
 
   const gerarParcelas = () => {
     const valorTotal = Number(form.valor_total) || 0;
@@ -156,6 +178,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
   };
 
   const editarParcela = (indice, campo, valor) => {
+    if (parcelaUnica && campo === 'valor') return;
     setParcelas((atuais) => atuais.map((p, i) => (i === indice ? { ...p, [campo]: valor } : p)));
   };
 
@@ -170,7 +193,18 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
   };
 
   const removerParcela = (indice) => {
-    setParcelas((atuais) => atuais.filter((_, i) => i !== indice).map((p, i) => ({ ...p, numero: i + 1 })));
+    setParcelas((atuais) => {
+      const restantes = atuais.filter((_, i) => i !== indice).map((p, i) => ({ ...p, numero: i + 1 }));
+      if (restantes.length === 1) {
+        return [
+          {
+            ...restantes[0],
+            valor: valorLiquidoTitulo(form.valor_total, form.desconto),
+          },
+        ];
+      }
+      return restantes;
+    });
   };
 
   const salvarNovoFornecedor = async () => {
@@ -212,7 +246,10 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
     }
     const valorTotal = Number(form.valor_total) || 0;
     const desconto = Number(form.desconto) || 0;
-    const erroParcelas = validarParcelas(parcelas, valorTotal, desconto);
+    const parcelasEfetivas = parcelaUnica
+      ? parcelas.map((p) => ({ ...p, valor: valorLiquidoTitulo(valorTotal, desconto) }))
+      : parcelas;
+    const erroParcelas = validarParcelas(parcelasEfetivas, valorTotal, desconto);
     if (erroParcelas) {
       showToast(erroParcelas, 'error');
       return;
@@ -228,8 +265,8 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
       categoria: form.categoria.trim() || null,
       valor_total: valorTotal,
       desconto,
-      data_vencimento: parcelas[0]?.data_vencimento || form.data_vencimento,
-      parcelas: parcelas.map((p, i) => ({
+      data_vencimento: parcelasEfetivas[0]?.data_vencimento || form.data_vencimento,
+      parcelas: parcelasEfetivas.map((p, i) => ({
         numero: i + 1,
         data_vencimento: p.data_vencimento,
         valor: Number(p.valor) || 0,
@@ -384,6 +421,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                   type="number"
                   step="0.01"
                   min="0"
+                  name="valor_total"
                   value={form.valor_total}
                   onChange={(e) => alterar('valor_total', e.target.value)}
                   disabled={bloqueado}
@@ -396,6 +434,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                   type="number"
                   step="0.01"
                   min="0"
+                  name="desconto"
                   value={form.desconto}
                   onChange={(e) => alterar('desconto', e.target.value)}
                   disabled={bloqueado}
@@ -462,6 +501,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                     type="number"
                     min="1"
                     max="120"
+                    name="quantidade_parcelas"
                     value={quantidadeParcelas}
                     onChange={(e) => setQuantidadeParcelas(e.target.value)}
                     className="w-20 px-2.5 py-2 border border-slate-200 rounded-xl text-xs"
@@ -501,10 +541,18 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                     type="number"
                     step="0.01"
                     min="0"
-                    value={parcela.valor}
+                    value={parcelaUnica ? valorLiquidoTitulo(form.valor_total, form.desconto) : parcela.valor}
                     onChange={(e) => editarParcela(indice, 'valor', e.target.value)}
-                    disabled={bloqueado}
-                    className="col-span-3 sm:col-span-3 px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-bold bg-white disabled:bg-slate-100"
+                    disabled={bloqueado || parcelaUnica}
+                    readOnly={parcelaUnica}
+                    title={
+                      parcelaUnica
+                        ? 'Valor calculado automaticamente: valor total menos desconto'
+                        : 'Valor da parcela'
+                    }
+                    className={`col-span-3 sm:col-span-3 px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-bold disabled:bg-slate-100 ${
+                      parcelaUnica ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'
+                    }`}
                   />
                   {!bloqueado && (
                     <button
@@ -520,6 +568,11 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                 </div>
               ))}
             </div>
+            {parcelaUnica && !bloqueado && (
+              <p className="text-[11px] text-slate-400">
+                Com uma única parcela, o valor é calculado automaticamente pelo valor total menos o desconto.
+              </p>
+            )}
           </div>
 
           {existente?.id && (

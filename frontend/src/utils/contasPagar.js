@@ -56,6 +56,13 @@ export function somarMesesISO(dataISO, meses) {
   return `${anoFinal}-${String(mesFinal).padStart(2, '0')}-${String(diaFinal).padStart(2, '0')}`;
 }
 
+export function valorLiquidoTitulo(valorTotal, desconto = 0) {
+  return Math.max(
+    0,
+    Math.round(((Number(valorTotal) || 0) - (Number(desconto) || 0)) * 100) / 100,
+  );
+}
+
 export function dividirParcelas(valorTotal, desconto, quantidade, dataVencimento) {
   const qtd = Math.max(1, Math.trunc(Number(quantidade) || 1));
   const liquidoCentavos = Math.max(
@@ -82,7 +89,7 @@ export function somarParcelas(parcelas) {
 
 export function validarParcelas(parcelas, valorTotal, desconto = 0) {
   if (!parcelas || parcelas.length === 0) return 'Informe ao menos uma parcela.';
-  const liquido = Math.round(((Number(valorTotal) || 0) - (Number(desconto) || 0)) * 100) / 100;
+  const liquido = valorLiquidoTitulo(valorTotal, desconto);
   if (liquido <= 0) return 'O valor total menos o desconto deve ser maior que zero.';
   for (let i = 0; i < parcelas.length; i += 1) {
     const parcela = parcelas[i];
