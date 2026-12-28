@@ -1435,11 +1435,11 @@ def _baixa_resposta(db, baixa_id: int) -> dict:
 
 def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas, tipo_documento=None) -> str:
     tipo = tipo_documento or titulo.get("tipo_documento") or "Documento"
-    referencia = None
-    if tipo == "Nota Fiscal":
-        referencia = _limpar(titulo.get("numero_nf"))
-    referencia = referencia or _limpar(titulo.get("codigo")) or "sem número"
-    return f"Contas a Pagar — {tipo} {referencia} · parcela {parcela_numero}/{total_parcelas}"
+    fornecedor = _limpar(titulo.get("fornecedor_nome")) or "Sem fornecedor"
+    if _limpar(titulo.get("numero_nf")):
+        return f"{fornecedor} — {tipo} · parcela {parcela_numero}/{total_parcelas}"
+    referencia = _limpar(titulo.get("codigo")) or "sem número"
+    return f"{fornecedor} — {tipo} {referencia} · parcela {parcela_numero}/{total_parcelas}"
 
 
 def _payload_comprovante(titulo: dict, parcela: dict, dados_baixa: dict, total_parcelas: int) -> dict:
@@ -1456,7 +1456,7 @@ def _payload_comprovante(titulo: dict, parcela: dict, dados_baixa: dict, total_p
     )
     return {
         "tipo_documento": tipo_comprovante,
-        "numero_nf": _limpar(titulo.get("numero_nf")) if tipo_baixa == "Nota Fiscal" else None,
+        "numero_nf": _limpar(titulo.get("numero_nf")),
         "data_emissao": titulo.get("data_emissao") if tipo_baixa == "Nota Fiscal" else None,
         "nome": titulo.get("fornecedor_nome"),
         "cnpj": titulo.get("cnpj"),
