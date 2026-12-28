@@ -539,3 +539,190 @@ def test_importacao_xlsx_simulacao_duplicidade_e_criacao(contas_pagar_client, db
     )
     assert segunda.json()["importados"] == 0
     assert segunda.json()["ignorados_duplicados"] == 2
+
+
+def _criar_titulo_sem_tipo(client, fornecedor_id, *, numero_nf="1234", valor_total=100.0, data_emissao=None):
+    hoje = _hoje()
+    payload = {
+        "fornecedor_id": fornecedor_id,
+        "numero_nf": numero_nf,
+        "data_emissao": data_emissao or hoje.isoformat(),
+        "descricao": "Título sem tipo",
+        "valor_total": valor_total,
+        "desconto": 0,
+        "parcelas": [
+            {
+                "numero": 1,
+                "data_vencimento": (hoje + timedelta(days=10)).isoformat(),
+                "valor": valor_total,
+            }
+        ],
+    }
+    resp = client.post("/api/contas-pagar/", json=payload)
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def test_titulo_sem_tipo_e_tipo_documento_definido_na_baixa(contas_pagar_client, db_fake):
+    client = contas_pagar_client
+    fornecedor = _criar_fornecedor(client, cnpj="77.888.999/0001-11")
+    hoje = _hoje()
+    titulo = _criar_titulo_sem_tipo(client, fornecedor["id"], numero_nf="NF-900", valor_total=100.0)
+    assert titulo.get("tipo_documento") is None
+
+    parcela_id = titulo["parcelas"][0]["id"]
+    criar = client.post(
+        f"/api/contas-pagar/{titulo['id']}/baixas",
+        json={
+            "parcela_id": parcela_id,
+            "data_pagamento": hoje.isoformat(),
+            "valor_pago": 100.0,
+            "forma_pagamento": "pix",
+            "tipo_documento": "Boleto",
+            "idempotency_key": "tipo-baixa-1",
+        },
+    )
+    assert criar.status_code == 201, criar.text
+    baixa = criar.json()
+    assert baixa["tipo_documento"] == "Boleto"
+    comp = db_fake._dados["comprovantes"][0]
+    assert comp["tipo_documento"] == "Boleto"
+    assert comp["numero_nf"] is None
+    assert comp["data_emissao"] is None
+    assert "Contas a Pagar — Boleto" in comp["descricao"]
+
+    # Editar a baixa para Nota Fiscal: comprovante vira Diversas com os dados da NF do título.
+    editar = client.put(
+        f"/api/contas-pagar/baixas/{baixa['id']}",
+        json={
+            "data_pagamento": hoje.isoformat(),
+            "valor_pago": 100.0,
+            "juros": 0.0,
+            "multa": 0.0,
+            "desconto": 0.0,
+            "forma_pagamento": "pix",
+            "tipo_documento": "Nota Fiscal",
+            "observacao": "",
+        },
+    )
+    assert editar.status_code == 200, editar.text
+    assert editar.json()["tipo_documento"] == "Nota Fiscal"
+    comp = db_fake._dados["comprovantes"][0]
+    assert comp["tipo_documento"] == "Diversas"
+    assert comp["numero_nf"] == "NF-900"
+    assert comp["data_emissao"] == hoje.isoformat()
+    assert "Nota Fiscal" in comp["descricao"]
+
+    # Editar novamente para Pix: comprovante vai para Pix e limpa os dados de NF.
+    editar_pix = client.put(
+        f"/api/contas-pagar/baixas/{baixa['id']}",
+        json={
+            "data_pagamento": hoje.isoformat(),
+            "valor_pago": 100.0,
+            "forma_pagamento": "pix",
+            "tipo_documento": "Pix",
+        },
+    )
+    assert editar_pix.status_code == 200, editar_pix.text
+    comp = db_fake._dados["comprovantes"][0]
+    assert comp["tipo_documento"] == "Pix"
+    assert comp["numero_nf"] is None
+    assert comp["data_emissao"] is None
+    assert "Contas a Pagar — Pix" in comp["descricao"]
+
+    invalido = client.put(
+        f"/api/contas-pagar/baixas/{baixa['id']}",
+        json={
+            "data_pagamento": hoje.isoformat(),
+            "valor_pago": 100.0,
+            "forma_pagamento": "pix",
+            "tipo_documento": "Inexistente",
+        },
+    )
+    assert invalido.status_code == 400
+
+
+def test_baixa_em_lote_usa_tipo_documento_unico_e_fallback_legado(contas_pagar_client, db_fake):
+    client = contas_pagar_client
+    fornecedor = _criar_fornecedor(client, cnpj="88.999.111/0001-22")
+    hoje = _hoje()
+    titulo_resp = client.post(
+        "/api/contas-pagar/",
+        json={
+            "fornecedor_id": fornecedor["id"],
+            "descricao": "Título em duas parcelas",
+            "valor_total": 200.0,
+            "desconto": 0,
+            "parcelas": [
+                {
+                    "numero": 1,
+                    "data_vencimento": (hoje + timedelta(days=10)).isoformat(),
+                    "valor": 100.0,
+                },
+                {
+                    "numero": 2,
+                    "data_vencimento": (hoje + timedelta(days=40)).isoformat(),
+                    "valor": 100.0,
+                },
+            ],
+        },
+    )
+    assert titulo_resp.status_code == 201, titulo_resp.text
+    titulo = titulo_resp.json()
+    parcela_ids = [p["id"] for p in titulo["parcelas"]]
+
+    invalido = client.post(
+        "/api/contas-pagar/baixas/lote",
+        json={
+            "idempotency_key": "lote-tipo-invalido",
+            "data_pagamento": hoje.isoformat(),
+            "forma_pagamento": "pix",
+            "tipo_documento": "Inexistente",
+            "itens": [{"parcela_id": parcela_ids[0], "valor_pago": 100.0}],
+        },
+    )
+    assert invalido.status_code == 400
+
+    resp = client.post(
+        "/api/contas-pagar/baixas/lote",
+        json={
+            "idempotency_key": "lote-tipo-1",
+            "data_pagamento": hoje.isoformat(),
+            "forma_pagamento": "pix",
+            "tipo_documento": "Pix",
+            "itens": [
+                {"parcela_id": parcela_ids[0], "valor_pago": 100.0},
+                {"parcela_id": parcela_ids[1], "valor_pago": 100.0},
+            ],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    itens = resp.json()["itens"]
+    assert [item["tipo_documento"] for item in itens] == ["Pix", "Pix"]
+    comprovantes = db_fake._dados["comprovantes"]
+    assert len(comprovantes) == 2
+    assert [comp["tipo_documento"] for comp in comprovantes] == ["Pix", "Pix"]
+
+    # Compatibilidade: baixa sem tipo_documento herda o tipo do título (legado).
+    titulo_legado = _criar_titulo(
+        client,
+        fornecedor["id"],
+        tipo="Boleto",
+        numero_nf=None,
+        valor_total=50.0,
+        vencimentos=[(hoje + timedelta(days=15)).isoformat()],
+        valores=[50.0],
+    )
+    legado = client.post(
+        f"/api/contas-pagar/{titulo_legado['id']}/baixas",
+        json={
+            "parcela_id": titulo_legado["parcelas"][0]["id"],
+            "data_pagamento": hoje.isoformat(),
+            "valor_pago": 50.0,
+            "idempotency_key": "baixa-legado",
+        },
+    )
+    assert legado.status_code == 201, legado.text
+    assert legado.json()["tipo_documento"] == "Boleto"
+    comprovante_legado = db_fake._dados["comprovantes"][2]
+    assert comprovante_legado["tipo_documento"] == "Boleto"

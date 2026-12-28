@@ -116,6 +116,18 @@ def _validar_tipo_documento(valor) -> str:
     return tipo
 
 
+def _resolver_tipo_documento_baixa(valor, titulo: dict | None = None, atual: str | None = None) -> str:
+    """Tipo de documento da baixa: informado → baixa atual → título (legado) → Diversas."""
+    if _limpar(valor):
+        return _validar_tipo_documento(valor)
+    if _limpar(atual):
+        return _validar_tipo_documento(atual)
+    tipo_titulo = _limpar((titulo or {}).get("tipo_documento"))
+    if tipo_titulo:
+        return _validar_tipo_documento(tipo_titulo)
+    return "Diversas"
+
+
 class FornecedorPayload(BaseModel):
     nome: str = Field(..., min_length=1)
     cpf_cnpj: str | None = None
@@ -150,7 +162,7 @@ class ContaCreate(BaseModel):
     fornecedor_id: int | None = None
     fornecedor_nome: str | None = None
     cnpj: str | None = None
-    tipo_documento: str
+    tipo_documento: str | None = None
     numero_nf: str | None = None
     data_emissao: str | None = None
     descricao: str | None = None
@@ -188,6 +200,7 @@ class BaixaCreate(BaseModel):
     multa: float = 0
     desconto: float = 0
     forma_pagamento: str | None = None
+    tipo_documento: str | None = None
     observacao: str | None = None
     idempotency_key: str | None = None
 
@@ -199,6 +212,7 @@ class BaixaUpdate(BaseModel):
     multa: float = 0
     desconto: float = 0
     forma_pagamento: str | None = None
+    tipo_documento: str | None = None
     observacao: str | None = None
 
 
@@ -214,6 +228,7 @@ class BaixaMassaCreate(BaseModel):
     idempotency_key: str
     data_pagamento: str
     forma_pagamento: str | None = None
+    tipo_documento: str | None = None
     observacao: str | None = None
     itens: list[LoteItem]
 
@@ -1418,8 +1433,8 @@ def _baixa_resposta(db, baixa_id: int) -> dict:
     return _serializar_baixa(raw)
 
 
-def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas) -> str:
-    tipo = titulo.get("tipo_documento") or "Documento"
+def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas, tipo_documento=None) -> str:
+    tipo = tipo_documento or titulo.get("tipo_documento") or "Documento"
     referencia = None
     if tipo == "Nota Fiscal":
         referencia = _limpar(titulo.get("numero_nf"))
@@ -1428,10 +1443,10 @@ def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas) -> str:
 
 
 def _payload_comprovante(titulo: dict, parcela: dict, dados_baixa: dict, total_parcelas: int) -> dict:
-    tipo_titulo = titulo.get("tipo_documento")
-    tipo_comprovante = "Diversas" if tipo_titulo == "Nota Fiscal" else tipo_titulo
+    tipo_baixa = _limpar(dados_baixa.get("tipo_documento")) or _limpar(titulo.get("tipo_documento")) or "Diversas"
+    tipo_comprovante = "Diversas" if tipo_baixa == "Nota Fiscal" else tipo_baixa
     numero_parcela = parcela.get("numero") or 1
-    descricao = _descricao_comprovante(titulo, numero_parcela, total_parcelas)
+    descricao = _descricao_comprovante(titulo, numero_parcela, total_parcelas, tipo_baixa)
     data_vencimento = parcela.get("data_vencimento")
     if isinstance(data_vencimento, date):
         data_vencimento = data_vencimento.isoformat()
@@ -1441,8 +1456,8 @@ def _payload_comprovante(titulo: dict, parcela: dict, dados_baixa: dict, total_p
     )
     return {
         "tipo_documento": tipo_comprovante,
-        "numero_nf": _limpar(titulo.get("numero_nf")) if tipo_titulo == "Nota Fiscal" else None,
-        "data_emissao": titulo.get("data_emissao") if tipo_titulo == "Nota Fiscal" else None,
+        "numero_nf": _limpar(titulo.get("numero_nf")) if tipo_baixa == "Nota Fiscal" else None,
+        "data_emissao": titulo.get("data_emissao") if tipo_baixa == "Nota Fiscal" else None,
         "nome": titulo.get("fornecedor_nome"),
         "cnpj": titulo.get("cnpj"),
         "data_pagamento": dados_baixa.get("data_pagamento"),
@@ -1476,6 +1491,7 @@ def _montar_item_baixa(
         "multa": float(dados.arredondar(dados_baixa.get("multa"))),
         "desconto": float(dados.arredondar(dados_baixa.get("desconto"))),
         "forma_pagamento": dados_baixa.get("forma_pagamento"),
+        "tipo_documento": dados_baixa.get("tipo_documento"),
         "observacao": dados_baixa.get("observacao"),
         "idempotency_key": chave,
         "usuario": usuario_email,
@@ -1521,6 +1537,7 @@ def _fallback_baixas(db, itens: list[dict]) -> list[dict]:
                 "multa": item.get("multa"),
                 "desconto": item.get("desconto"),
                 "forma_pagamento": item.get("forma_pagamento"),
+                "tipo_documento": item.get("tipo_documento"),
                 "observacao": item.get("observacao"),
                 "idempotency_key": item.get("idempotency_key"),
                 "usuario": item.get("usuario"),
@@ -1677,15 +1694,17 @@ def criar_baixas_em_lote(
             valores = _validar_valores_baixa(
                 item.valor_pago, item.juros, item.multa, item.desconto, dados.decimal_valor(parcela.get("saldo"))
             )
+            tipo_documento = _resolver_tipo_documento_baixa(payload.tipo_documento, titulo)
             dados_baixa = {
                 "data_pagamento": data_pagamento,
                 "forma_pagamento": forma,
+                "tipo_documento": tipo_documento,
                 "observacao": observacao,
                 **valores,
             }
             chave = f"{chave_lote}:{item.parcela_id}"
             detalhes = (
-                f"Baixa em lote ({chave_lote}): {titulo.get('tipo_documento')} "
+                f"Baixa em lote ({chave_lote}): {tipo_documento} "
                 f"{titulo.get('numero_nf') or titulo.get('codigo')} · parcela "
                 f"{parcela.get('numero')}/{len(titulo.get('parcelas') or [])} — "
                 f"principal R$ {valores['valor_pago']:.2f}, juros R$ {valores['juros']:.2f}, "
@@ -1749,6 +1768,9 @@ def atualizar_baixa(
             raise HTTPException(status_code=404, detail="Parcela da baixa não encontrada.")
         data_pagamento = _validar_data_iso(payload.data_pagamento, "Data de pagamento").isoformat()
         forma = _validar_forma_pagamento(payload.forma_pagamento)
+        tipo_documento = _resolver_tipo_documento_baixa(
+            payload.tipo_documento, titulo, atual=baixa.get("tipo_documento")
+        )
         saldo_disponivel = (
             dados.decimal_valor(parcela.get("saldo"))
             + dados.decimal_valor(baixa.get("valor_pago"))
@@ -1760,6 +1782,7 @@ def atualizar_baixa(
         atualizado = {
             "data_pagamento": data_pagamento,
             "forma_pagamento": forma,
+            "tipo_documento": tipo_documento,
             "observacao": _limpar(payload.observacao),
             "atualizado_por": usuario.email,
             "updated_at": _agora_iso(),
@@ -1771,7 +1794,7 @@ def atualizar_baixa(
         baixa_atualizada = resp.data[0]
         _sincronizar_comprovante_baixa(db, titulo, parcela, baixa_atualizada, len(titulo.get("parcelas") or []))
         detalhes = (
-            f"Baixa editada: data {baixa.get('data_pagamento')} → {data_pagamento}; "
+            f"Baixa editada ({tipo_documento}): data {baixa.get('data_pagamento')} → {data_pagamento}; "
             f"principal R$ {dados.arredondar(baixa.get('valor_pago'))} → R$ {valores['valor_pago']:.2f}; "
             f"juros R$ {valores['juros']:.2f}; multa R$ {valores['multa']:.2f}; desconto R$ {valores['desconto']:.2f}."
         )
@@ -1801,6 +1824,10 @@ def _sincronizar_comprovante_baixa(db, titulo: dict, parcela: dict, baixa: dict,
             existente = resp.data[0]
     if existente:
         campos = {
+            "tipo_documento": comprovante_payload["tipo_documento"],
+            "numero_nf": comprovante_payload["numero_nf"],
+            "data_emissao": comprovante_payload["data_emissao"],
+            "descricao": comprovante_payload["descricao"],
             "data_pagamento": comprovante_payload["data_pagamento"],
             "data_vencimento": comprovante_payload["data_vencimento"],
             "valor_pago": comprovante_payload["valor_pago"],
@@ -1857,7 +1884,7 @@ def criar_conta_pagar(
     db=Depends(get_supabase),
 ):
     try:
-        tipo = _validar_tipo_documento(payload.tipo_documento)
+        tipo = _validar_tipo_documento(payload.tipo_documento) if _limpar(payload.tipo_documento) else None
         valor_total = _dec(payload.valor_total)
         desconto = _dec(payload.desconto)
         data_emissao = None
@@ -1889,7 +1916,7 @@ def criar_conta_pagar(
             db,
             titulo["id"],
             "criacao",
-            f"Título criado: {tipo} {campos.get('numero_nf') or titulo.get('codigo')} — "
+            f"Título criado: {tipo or 'Documento'} {campos.get('numero_nf') or titulo.get('codigo')} — "
             f"{len(parcelas)} parcela(s), total R$ {valor_total:.2f}.",
             usuario.email,
         )
@@ -2118,6 +2145,7 @@ def criar_baixa(
             raise HTTPException(status_code=404, detail="Parcela não encontrada neste título.")
         data_pagamento = _validar_data_iso(payload.data_pagamento, "Data de pagamento").isoformat()
         forma = _validar_forma_pagamento(payload.forma_pagamento)
+        tipo_documento = _resolver_tipo_documento_baixa(payload.tipo_documento, titulo)
         valores = _validar_valores_baixa(
             payload.valor_pago,
             payload.juros,
@@ -2128,11 +2156,12 @@ def criar_baixa(
         dados_baixa = {
             "data_pagamento": data_pagamento,
             "forma_pagamento": forma,
+            "tipo_documento": tipo_documento,
             "observacao": _limpar(payload.observacao),
             **valores,
         }
         detalhes = (
-            f"Baixa registrada: {titulo.get('tipo_documento')} {titulo.get('numero_nf') or titulo.get('codigo')} · "
+            f"Baixa registrada: {tipo_documento} {titulo.get('numero_nf') or titulo.get('codigo')} · "
             f"parcela {parcela.get('numero')}/{len(titulo.get('parcelas') or [])} — "
             f"principal R$ {valores['valor_pago']:.2f}, "
             f"juros R$ {valores['juros']:.2f}, multa R$ {valores['multa']:.2f}, desconto R$ {valores['desconto']:.2f}."

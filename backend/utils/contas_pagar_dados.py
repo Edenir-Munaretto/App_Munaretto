@@ -400,7 +400,7 @@ def baixas_detalhadas(titulos: Iterable[dict]) -> list[dict]:
                     "fornecedor_id": titulo.get("fornecedor_id"),
                     "fornecedor_nome": titulo.get("fornecedor_nome"),
                     "cnpj": titulo.get("cnpj"),
-                    "tipo_documento": titulo.get("tipo_documento"),
+                    "tipo_documento": baixa.get("tipo_documento") or titulo.get("tipo_documento"),
                     "numero_nf": titulo.get("numero_nf"),
                     "categoria": titulo.get("categoria"),
                     "parcela_id": baixa.get("parcela_id"),

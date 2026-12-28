@@ -118,6 +118,21 @@ async function definirValor(input, valor) {
   await act(async () => {});
 }
 
+function selectTipoDocumento() {
+  return [...container.querySelectorAll('select')].find((select) =>
+    [...select.options].some((opcao) => opcao.value === '' && opcao.textContent.includes('Selecione')),
+  );
+}
+
+async function definirSelect(select, valor) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+  await act(async () => {
+    setter.call(select, valor);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await act(async () => {});
+}
+
 beforeEach(() => {
   apiFetchMock.mockReset();
   apiFetchMock.mockImplementation(async (url, options = {}) => {
@@ -126,6 +141,15 @@ beforeEach(() => {
     }
     if (url.endsWith('/contas-pagar/') && options.method === 'POST') {
       return { ok: true, json: async () => ({ id: 2, codigo: 'CP-2026-0002' }) };
+    }
+    if (url.endsWith('/contas-pagar/1/baixas') && options.method === 'POST') {
+      return { ok: true, json: async () => ({ id: 99, comprovante_id: 100 }) };
+    }
+    if (url.endsWith('/contas-pagar/baixas/lote') && options.method === 'POST') {
+      return {
+        ok: true,
+        json: async () => ({ quantidade: 1, itens: [{ id: 99, comprovante_id: 100 }] }),
+      };
     }
     if (url.includes('/contas-pagar/resumo')) {
       return {
@@ -176,6 +200,50 @@ describe('ContasPagar', () => {
     expect(container.textContent).toContain('Baixar parcela');
     expect(container.textContent).toContain('Saldo restante');
     expect(container.textContent).toContain('Confirmar baixa');
+    const selectTipo = selectTipoDocumento();
+    expect(selectTipo).toBeTruthy();
+    expect(container.textContent).toContain('Tipo do documento *');
+
+    // Sem selecionar o tipo, não envia a baixa.
+    await clicar(botaoPorTexto('Confirmar baixa'));
+    expect(container.textContent).toContain('Selecione o tipo de documento.');
+    expect(
+      apiFetchMock.mock.calls.some(([url, options]) => url.endsWith('/baixas') && options?.method === 'POST'),
+    ).toBe(false);
+
+    await definirSelect(selectTipo, 'Pix');
+    await clicar(botaoPorTexto('Confirmar baixa'));
+    const chamada = apiFetchMock.mock.calls.find(
+      ([url, options]) => url.endsWith('/contas-pagar/1/baixas') && options?.method === 'POST',
+    );
+    expect(chamada).toBeTruthy();
+    expect(JSON.parse(chamada[1].body).tipo_documento).toBe('Pix');
+  });
+
+  it('exige tipo do documento na baixa em lote e envia o valor escolhido', async () => {
+    await montar();
+    await clicar(botaoPorTexto('Parcelas'));
+    const checkbox = container.querySelector('input[title="Selecionar parcela para baixa em lote"]');
+    expect(checkbox).toBeTruthy();
+    await clicar(checkbox);
+    await clicar(botaoPorTexto('Baixar selecionados'));
+    expect(container.textContent).toContain('Baixa em lote (1)');
+    const selectTipo = selectTipoDocumento();
+    expect(selectTipo).toBeTruthy();
+
+    await clicar(botaoPorTexto('Confirmar baixa de 1'));
+    expect(container.textContent).toContain('Selecione o tipo de documento.');
+    expect(
+      apiFetchMock.mock.calls.some(([url, options]) => url.endsWith('/baixas/lote') && options?.method === 'POST'),
+    ).toBe(false);
+
+    await definirSelect(selectTipo, 'Boleto');
+    await clicar(botaoPorTexto('Confirmar baixa de 1'));
+    const chamada = apiFetchMock.mock.calls.find(
+      ([url, options]) => url.endsWith('/contas-pagar/baixas/lote') && options?.method === 'POST',
+    );
+    expect(chamada).toBeTruthy();
+    expect(JSON.parse(chamada[1].body).tipo_documento).toBe('Boleto');
   });
 
   it('abre a central de relatórios na aba Relatórios', async () => {
@@ -222,6 +290,7 @@ describe('ContasPagar', () => {
   it('permite digitar, selecionar fornecedor e salvar o novo título com o vínculo', async () => {
     await montar();
     await clicar(botaoPorTexto('Novo título'));
+    expect(container.textContent).not.toContain('Tipo do documento');
 
     const inputFornecedor = inputPorNome('fornecedor_busca');
     expect(inputFornecedor).toBeTruthy();
@@ -248,6 +317,7 @@ describe('ContasPagar', () => {
     const corpo = JSON.parse(chamada[1].body);
     expect(corpo.fornecedor_id).toBe(1);
     expect(corpo.fornecedor_nome).toBeNull();
+    expect(corpo.tipo_documento).toBeUndefined();
     expect(corpo.parcelas).toHaveLength(1);
     expect(corpo.parcelas[0].valor).toBe(100);
   });

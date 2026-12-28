@@ -2164,7 +2164,7 @@ CREATE TABLE IF NOT EXISTS contas_pagar (
     fornecedor_id INTEGER REFERENCES fornecedores(id) ON DELETE SET NULL,
     fornecedor_nome VARCHAR(255),
     cnpj VARCHAR(50),
-    tipo_documento VARCHAR(100) NOT NULL,
+    tipo_documento VARCHAR(100),
     numero_nf VARCHAR(100),
     data_emissao DATE,
     descricao TEXT,
@@ -2183,6 +2183,9 @@ CREATE TABLE IF NOT EXISTS contas_pagar (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Títulos novos não exigem tipo de documento (definido na baixa).
+ALTER TABLE contas_pagar ALTER COLUMN tipo_documento DROP NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_contas_pagar_recorrencia_mes
     ON contas_pagar (recorrencia_id, mes_referencia)
@@ -2216,6 +2219,7 @@ CREATE TABLE IF NOT EXISTS contas_pagar_baixas (
     multa NUMERIC(12, 2) DEFAULT 0,
     desconto NUMERIC(12, 2) DEFAULT 0,
     forma_pagamento VARCHAR(50),
+    tipo_documento VARCHAR(100),
     observacao TEXT,
     comprovante_id INTEGER REFERENCES comprovantes(id) ON DELETE SET NULL,
     idempotency_key VARCHAR(96),
@@ -2224,6 +2228,16 @@ CREATE TABLE IF NOT EXISTS contas_pagar_baixas (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Tipo de documento do comprovante, escolhido na baixa.
+ALTER TABLE contas_pagar_baixas ADD COLUMN IF NOT EXISTS tipo_documento VARCHAR(100);
+-- Baixas antigas herdam o tipo do título (mantém a classificação dos comprovantes já gerados).
+UPDATE contas_pagar_baixas b
+   SET tipo_documento = c.tipo_documento
+  FROM contas_pagar c
+ WHERE b.conta_id = c.id
+   AND b.tipo_documento IS NULL
+   AND c.tipo_documento IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_contas_pagar_baixas_idempotency
     ON contas_pagar_baixas (idempotency_key)
@@ -2349,7 +2363,7 @@ BEGIN
 
         INSERT INTO contas_pagar_baixas (
             conta_id, parcela_id, data_pagamento, valor_pago, juros, multa, desconto,
-            forma_pagamento, observacao, idempotency_key, usuario
+            forma_pagamento, tipo_documento, observacao, idempotency_key, usuario
         ) VALUES (
             (item->>'conta_id')::INTEGER,
             (item->>'parcela_id')::INTEGER,
@@ -2359,6 +2373,7 @@ BEGIN
             COALESCE((item->>'multa')::NUMERIC, 0),
             COALESCE((item->>'desconto')::NUMERIC, 0),
             NULLIF(item->>'forma_pagamento', ''),
+            NULLIF(item->>'tipo_documento', ''),
             NULLIF(item->>'observacao', ''),
             NULLIF(item->>'idempotency_key', ''),
             NULLIF(item->>'usuario', '')

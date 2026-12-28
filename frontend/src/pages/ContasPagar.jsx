@@ -102,7 +102,6 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
     fornecedor_nome: existente?.fornecedor_nome || '',
     fornecedor_busca: existente?.fornecedor_nome || '',
     cnpj: existente?.cnpj || '',
-    tipo_documento: existente?.tipo_documento || 'Nota Fiscal',
     numero_nf: existente?.numero_nf || '',
     data_emissao: existente?.data_emissao ? String(existente.data_emissao).slice(0, 10) : '',
     descricao: existente?.descricao || '',
@@ -268,7 +267,6 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
       fornecedor_id: Number(form.fornecedor_id),
       fornecedor_nome: null,
       cnpj: null,
-      tipo_documento: form.tipo_documento,
       numero_nf: form.numero_nf.trim() || null,
       data_emissao: form.data_emissao || null,
       descricao: form.descricao.trim() || null,
@@ -359,21 +357,6 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                   </button>
                 )}
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-600">Tipo do documento *</label>
-              <select
-                value={form.tipo_documento}
-                onChange={(e) => alterar('tipo_documento', e.target.value)}
-                disabled={bloqueado}
-                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white disabled:bg-slate-100"
-              >
-                {TIPOS_DOCUMENTO.map((tipo) => (
-                  <option key={tipo} value={tipo}>
-                    {tipo}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Número da NF / documento</label>
@@ -642,6 +625,7 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
     multa: baixa?.multa ?? 0,
     desconto: baixa?.desconto ?? 0,
     forma_pagamento: baixa?.forma_pagamento || 'pix',
+    tipo_documento: baixa ? baixa.tipo_documento || titulo?.tipo_documento || '' : '',
     observacao: baixa?.observacao || '',
   }));
   const [chave] = useState(() => novoIdempotencyKey());
@@ -666,6 +650,10 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
       showToast(previsao.erro, 'error');
       return;
     }
+    if (!form.tipo_documento) {
+      showToast('Selecione o tipo de documento.', 'error');
+      return;
+    }
     try {
       setSubmitting(true);
       const payload = {
@@ -675,6 +663,7 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
         multa: Number(form.multa) || 0,
         desconto: Number(form.desconto) || 0,
         forma_pagamento: form.forma_pagamento || null,
+        tipo_documento: form.tipo_documento,
         observacao: form.observacao.trim() || null,
       };
       const url = editando ? `${API_URL}/contas-pagar/baixas/${baixa.id}` : `${API_URL}/contas-pagar/${titulo.id}/baixas`;
@@ -784,6 +773,24 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
                 ))}
               </select>
             </label>
+            <label className="space-y-1.5 text-xs font-bold text-slate-600">
+              Tipo do documento *
+              <select
+                value={form.tipo_documento}
+                onChange={(e) => alterar('tipo_documento', e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
+              >
+                <option value="">Selecione...</option>
+                {TIPOS_DOCUMENTO.map((tipo) => (
+                  <option key={tipo} value={tipo}>
+                    {tipo}
+                  </option>
+                ))}
+              </select>
+              <span className="block text-[10px] font-medium text-slate-400">
+                Define o tipo do comprovante gerado.
+              </span>
+            </label>
           </div>
           <label className="space-y-1.5 text-xs font-bold text-slate-600 block">
             Observação
@@ -823,7 +830,12 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
 }
 
 function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
-  const [form, setForm] = useState({ data_pagamento: hojeISO(), forma_pagamento: 'pix', observacao: '' });
+  const [form, setForm] = useState({
+    data_pagamento: hojeISO(),
+    forma_pagamento: 'pix',
+    tipo_documento: '',
+    observacao: '',
+  });
   const [linhas, setLinhas] = useState(() =>
     itens.map(({ titulo, parcela }) => ({
       parcela_id: parcela.id,
@@ -867,12 +879,17 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
       showToast(erro, 'error');
       return;
     }
+    if (!form.tipo_documento) {
+      showToast('Selecione o tipo de documento.', 'error');
+      return;
+    }
     try {
       setSubmitting(true);
       const payload = {
         idempotency_key: chave,
         data_pagamento: form.data_pagamento,
         forma_pagamento: form.forma_pagamento || null,
+        tipo_documento: form.tipo_documento,
         observacao: form.observacao.trim() || null,
         itens: linhas.map((linha) => ({
           parcela_id: linha.parcela_id,
@@ -915,7 +932,7 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
           </button>
         </div>
         <form onSubmit={salvar} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <label className="space-y-1.5 text-xs font-bold text-slate-600">
               Data do pagamento *
               <input
@@ -935,6 +952,21 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
                 {FORMAS_PAGAMENTO.map((forma) => (
                   <option key={forma.value} value={forma.value}>
                     {forma.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1.5 text-xs font-bold text-slate-600">
+              Tipo do documento *
+              <select
+                value={form.tipo_documento}
+                onChange={(e) => setForm((atual) => ({ ...atual, tipo_documento: e.target.value }))}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
+              >
+                <option value="">Selecione...</option>
+                {TIPOS_DOCUMENTO.map((tipo) => (
+                  <option key={tipo} value={tipo}>
+                    {tipo}
                   </option>
                 ))}
               </select>
@@ -1960,7 +1992,9 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[10px] font-bold font-mono">{titulo.codigo}</span>
                           <BadgeStatusConta status={titulo.status} emAtraso={titulo.em_atraso} />
-                          <span className="text-[10px] font-bold text-slate-400 uppercase">{titulo.tipo_documento}</span>
+                          {titulo.tipo_documento && (
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">{titulo.tipo_documento}</span>
+                          )}
                           {titulo.numero_nf && <span className="text-[10px] text-slate-500 font-mono">NF {titulo.numero_nf}</span>}
                         </div>
                         <p className="font-bold text-slate-800 text-sm">

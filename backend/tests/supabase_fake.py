@@ -381,6 +381,7 @@ class _RpcQuery:
                 "multa": item.get("multa") or 0,
                 "desconto": item.get("desconto") or 0,
                 "forma_pagamento": item.get("forma_pagamento"),
+                "tipo_documento": item.get("tipo_documento"),
                 "observacao": item.get("observacao"),
                 "comprovante_id": None,
                 "idempotency_key": chave,
