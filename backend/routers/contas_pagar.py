@@ -1465,20 +1465,19 @@ def _baixa_resposta(db, baixa_id: int) -> dict:
     return _serializar_baixa(raw)
 
 
-def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas, tipo_documento=None) -> str:
-    tipo = tipo_documento or titulo.get("tipo_documento") or "Documento"
+def _descricao_comprovante(titulo: dict, parcela_numero, total_parcelas) -> str:
     fornecedor = _limpar(titulo.get("fornecedor_nome")) or "Sem fornecedor"
     if _limpar(titulo.get("numero_nf")):
-        return f"{fornecedor} — {tipo} · parcela {parcela_numero}/{total_parcelas}"
+        return f"{fornecedor} · parcela {parcela_numero}/{total_parcelas}"
     referencia = _limpar(titulo.get("codigo")) or "sem número"
-    return f"{fornecedor} — {tipo} {referencia} · parcela {parcela_numero}/{total_parcelas}"
+    return f"{fornecedor} · {referencia} · parcela {parcela_numero}/{total_parcelas}"
 
 
 def _payload_comprovante(titulo: dict, parcela: dict, dados_baixa: dict, total_parcelas: int) -> dict:
     tipo_baixa = _limpar(dados_baixa.get("tipo_documento")) or _limpar(titulo.get("tipo_documento")) or "Diversas"
     tipo_comprovante = "Diversas" if tipo_baixa == "Nota Fiscal" else tipo_baixa
     numero_parcela = parcela.get("numero") or 1
-    descricao = _descricao_comprovante(titulo, numero_parcela, total_parcelas, tipo_baixa)
+    descricao = _descricao_comprovante(titulo, numero_parcela, total_parcelas)
     data_vencimento = parcela.get("data_vencimento")
     if isinstance(data_vencimento, date):
         data_vencimento = data_vencimento.isoformat()

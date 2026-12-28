@@ -181,7 +181,7 @@ def test_baixa_comprovante_idempotencia_edicao_e_estorno(contas_pagar_client, db
     comp = comprovantes[0]
     assert comp["tipo_documento"] == "Diversas"
     assert comp["numero_nf"] == "1234"
-    assert comp["descricao"] == "Fornecedor X — Nota Fiscal · parcela 1/1"
+    assert comp["descricao"] == "Fornecedor X · parcela 1/1"
     assert comp["valor_pago"] == 400.0
     assert comp["valor_juros"] == 30.0
     assert comp["forma_pagamento"] == "pix"
@@ -590,7 +590,7 @@ def test_titulo_sem_tipo_e_tipo_documento_definido_na_baixa(contas_pagar_client,
     assert comp["nome"] == "Fornecedor X"
     assert comp["numero_nf"] == "NF-900"
     assert comp["data_emissao"] is None
-    assert comp["descricao"] == "Fornecedor X — Boleto · parcela 1/1"
+    assert comp["descricao"] == "Fornecedor X · parcela 1/1"
 
     # Editar a baixa para Nota Fiscal: comprovante vira Diversas com os dados da NF do título.
     editar = client.put(
@@ -612,7 +612,7 @@ def test_titulo_sem_tipo_e_tipo_documento_definido_na_baixa(contas_pagar_client,
     assert comp["tipo_documento"] == "Diversas"
     assert comp["numero_nf"] == "NF-900"
     assert comp["data_emissao"] == hoje.isoformat()
-    assert comp["descricao"] == "Fornecedor X — Nota Fiscal · parcela 1/1"
+    assert comp["descricao"] == "Fornecedor X · parcela 1/1"
 
     # Editar novamente para Pix: comprovante vai para Pix, mantém o número e limpa a data de emissão.
     editar_pix = client.put(
@@ -629,7 +629,7 @@ def test_titulo_sem_tipo_e_tipo_documento_definido_na_baixa(contas_pagar_client,
     assert comp["tipo_documento"] == "Pix"
     assert comp["numero_nf"] == "NF-900"
     assert comp["data_emissao"] is None
-    assert comp["descricao"] == "Fornecedor X — Pix · parcela 1/1"
+    assert comp["descricao"] == "Fornecedor X · parcela 1/1"
 
     invalido = client.put(
         f"/api/contas-pagar/baixas/{baixa['id']}",
@@ -706,8 +706,8 @@ def test_baixa_em_lote_usa_tipo_documento_unico_e_fallback_legado(contas_pagar_c
     # Sem número de documento no título, a descrição usa o código como referência.
     codigo = titulo["codigo"]
     assert comprovantes[0]["numero_nf"] is None
-    assert comprovantes[0]["descricao"] == f"Fornecedor X — Pix {codigo} · parcela 1/2"
-    assert comprovantes[1]["descricao"] == f"Fornecedor X — Pix {codigo} · parcela 2/2"
+    assert comprovantes[0]["descricao"] == f"Fornecedor X · {codigo} · parcela 1/2"
+    assert comprovantes[1]["descricao"] == f"Fornecedor X · {codigo} · parcela 2/2"
 
     # Compatibilidade: baixa sem tipo_documento herda o tipo do título (legado).
     titulo_legado = _criar_titulo(
@@ -733,7 +733,7 @@ def test_baixa_em_lote_usa_tipo_documento_unico_e_fallback_legado(contas_pagar_c
     comprovante_legado = db_fake._dados["comprovantes"][2]
     assert comprovante_legado["tipo_documento"] == "Boleto"
     assert comprovante_legado["numero_nf"] is None
-    assert comprovante_legado["descricao"].startswith("Fornecedor X — Boleto CP-")
+    assert comprovante_legado["descricao"].startswith("Fornecedor X · CP-")
     assert comprovante_legado["descricao"].endswith("· parcela 1/1")
 
 
