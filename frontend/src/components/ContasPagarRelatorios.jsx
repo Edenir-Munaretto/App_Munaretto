@@ -203,19 +203,18 @@ function ContasPagarRelatorios({ fornecedores = [], categorias = [], mostrarToas
 
             <label className="space-y-1.5 text-xs font-bold text-slate-500">
               <span className="block">Categoria</span>
-              <input
-                type="text"
-                list="categorias-relatorio-contas-pagar"
+              <select
                 value={valores.categoria ?? ''}
                 onChange={(e) => alterarCampo('categoria', e.target.value)}
-                placeholder="Todas"
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-              />
-              <datalist id="categorias-relatorio-contas-pagar">
+              >
+                <option value="">Todas</option>
                 {categorias.map((categoria) => (
-                  <option key={categoria} value={categoria} />
+                  <option key={categoria} value={categoria}>
+                    {categoria}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </label>
 
             <label className="space-y-1.5 text-xs font-bold text-slate-500">

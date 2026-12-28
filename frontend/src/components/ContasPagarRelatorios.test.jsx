@@ -64,7 +64,7 @@ describe('ContasPagarRelatorios', () => {
     await montar(
       <ContasPagarRelatorios
         fornecedores={[{ id: 7, nome: 'Fornecedor Alfa' }]}
-        categorias={['Material']}
+        categorias={['MATERIAL OBRAS', 'OUTROS']}
         mostrarToast={toast}
       />,
     );
@@ -87,7 +87,7 @@ describe('ContasPagarRelatorios', () => {
     await montar(
       <ContasPagarRelatorios
         fornecedores={[{ id: 7, nome: 'Fornecedor Alfa' }]}
-        categorias={['Material']}
+        categorias={['MATERIAL OBRAS', 'OUTROS']}
         mostrarToast={toast}
       />,
     );

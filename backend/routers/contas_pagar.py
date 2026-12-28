@@ -12,6 +12,7 @@ from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, 
 from fastapi.responses import FileResponse
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.worksheet.datavalidation import DataValidation
 from pydantic import BaseModel, Field, field_validator
 
 from auth import UsuarioAutenticado, get_current_user, require_permisao
@@ -19,8 +20,10 @@ from supabase_client import get_supabase
 from utils import contas_pagar_dados as dados
 from utils.date_helpers import agora_fuso_brasil
 from utils.documentos_financeiros import (
+    CATEGORIAS_CONTAS_PAGAR,
     FORMAS_PAGAMENTO,
     TIPOS_DOCUMENTO,
+    normalizar_categoria_contas_pagar,
     normalizar_documento,
     normalizar_texto,
     normalizar_tipo_documento,
@@ -114,6 +117,21 @@ def _validar_tipo_documento(valor) -> str:
             detail=f"Tipo de documento inválido. Valores válidos: {', '.join(TIPOS_DOCUMENTO)}.",
         )
     return tipo
+
+
+def _validar_categoria(valor, legado_permitido: str | None = None) -> str | None:
+    texto = _limpar(valor)
+    if not texto:
+        return None
+    categoria = normalizar_categoria_contas_pagar(texto)
+    if categoria:
+        return categoria
+    if legado_permitido and normalizar_texto(texto) == normalizar_texto(legado_permitido):
+        return _limpar(legado_permitido)
+    raise HTTPException(
+        status_code=400,
+        detail=f"Categoria inválida. Valores válidos: {', '.join(CATEGORIAS_CONTAS_PAGAR)}.",
+    )
 
 
 def _resolver_tipo_documento_baixa(valor, titulo: dict | None = None, atual: str | None = None) -> str:
@@ -540,21 +558,8 @@ def resumo_contas_pagar(
 
 
 @router.get("/categorias")
-def listar_categorias(db=Depends(get_supabase)):
-    try:
-        vistos = {}
-        for registro in ler_paginado(db.table("contas_pagar").select("categoria")):
-            categoria = _limpar(registro.get("categoria"))
-            if categoria:
-                vistos.setdefault(categoria.casefold(), categoria)
-        for registro in ler_paginado(db.table("contas_pagar_recorrencias").select("categoria")):
-            categoria = _limpar(registro.get("categoria"))
-            if categoria:
-                vistos.setdefault(categoria.casefold(), categoria)
-        return sorted(vistos.values(), key=lambda c: c.casefold())
-    except Exception:
-        logger.exception("Erro ao listar categorias")
-        raise HTTPException(status_code=500, detail="Erro ao listar categorias") from None
+def listar_categorias():
+    return list(CATEGORIAS_CONTAS_PAGAR)
 
 
 def _titulos_listagem(
@@ -743,7 +748,7 @@ def baixar_modelo_importacao():
                 "Número NF": "1234",
                 "Data de Emissão": "01/10/2026",
                 "Descrição": "Material elétrico",
-                "Categoria": "Material",
+                "Categoria": "MATERIAL OBRAS",
                 "Valor Total": "3000,00",
                 "Desconto": "0,00",
                 "Data de Vencimento": "01/11/2026",
@@ -756,7 +761,7 @@ def baixar_modelo_importacao():
                 "Número NF": "",
                 "Data de Emissão": "",
                 "Descrição": "Conta de energia",
-                "Categoria": "Energia",
+                "Categoria": "OUTROS",
                 "Valor Total": "850,00",
                 "Desconto": "",
                 "Data de Vencimento": "15/11/2026",
@@ -771,6 +776,16 @@ def baixar_modelo_importacao():
         ws.freeze_panes = "A2"
         for col, rotulo in enumerate(colunas, start=1):
             ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = max(16, len(rotulo) + 4)
+        validacao_categoria = DataValidation(
+            type="list",
+            formula1='"' + ",".join(CATEGORIAS_CONTAS_PAGAR) + '"',
+            allow_blank=True,
+            showDropDown=False,
+        )
+        validacao_categoria.error = "Selecione uma categoria válida."
+        validacao_categoria.errorTitle = "Categoria inválida"
+        ws.add_data_validation(validacao_categoria)
+        validacao_categoria.add("G2:G1000")
         ws_instrucoes = wb.create_sheet("Instruções")
         instrucoes = [
             "INSTRUÇÕES DE IMPORTAÇÃO EM LOTE",
@@ -780,9 +795,10 @@ def baixar_modelo_importacao():
             "3. Datas: use dd/mm/aaaa (ex.: 15/11/2026).",
             "4. Valores: use vírgula como separador decimal (ex.: 1.500,00).",
             "5. Tipo do Documento: Nota Fiscal, Boleto, Pix, Diversas, Aluguel, Imposto ou Folha Pag.",
-            "6. Parcelas: 1 = vencimento único; N > 1 = N parcelas mensais a partir da data de vencimento.",
-            "7. O fornecedor é reutilizado por CNPJ (somente dígitos) ou nome; se não existir, é criado.",
-            "8. Duplicidades podem ser ignoradas marcando a opção 'Ignorar duplicados' na importação.",
+            "6. Categoria (opcional): " + ", ".join(CATEGORIAS_CONTAS_PAGAR) + ".",
+            "7. Parcelas: 1 = vencimento único; N > 1 = N parcelas mensais a partir da data de vencimento.",
+            "8. O fornecedor é reutilizado por CNPJ (somente dígitos) ou nome; se não existir, é criado.",
+            "9. Duplicidades podem ser ignoradas marcando a opção 'Ignorar duplicados' na importação.",
         ]
         for i, texto in enumerate(instrucoes, start=1):
             ws_instrucoes.cell(row=i, column=1, value=texto)
@@ -1057,7 +1073,8 @@ async def importar_titulos(
         numero_nf = _texto_cell(valores.get("numero_nf"))
         data_emissao = _parse_data_cell(valores.get("data_emissao"))
         descricao = _texto_cell(valores.get("descricao"))
-        categoria = _texto_cell(valores.get("categoria"))
+        categoria_bruta = _texto_cell(valores.get("categoria"))
+        categoria = normalizar_categoria_contas_pagar(categoria_bruta) if categoria_bruta else None
         valor_total = _parse_num_cell(valores.get("valor_total"))
         desconto = _parse_num_cell(valores.get("desconto"))
         desconto = desconto if desconto is not None else Decimal("0")
@@ -1078,6 +1095,14 @@ async def importar_titulos(
                 {
                     "linha": numero_linha,
                     "mensagem": f"Campos obrigatórios inválidos ou ausentes: {', '.join(faltantes)}.",
+                }
+            )
+            continue
+        if categoria_bruta and not categoria:
+            erros.append(
+                {
+                    "linha": numero_linha,
+                    "mensagem": f"Categoria inválida. Valores válidos: {', '.join(CATEGORIAS_CONTAS_PAGAR)}.",
                 }
             )
             continue
@@ -1179,8 +1204,9 @@ def _recorrencia_resposta(db, template: dict, fornecedores: dict[int, dict] | No
     return saida
 
 
-def _validar_recorrencia_payload(payload: RecorrenciaPayload, db) -> dict:
+def _validar_recorrencia_payload(payload: RecorrenciaPayload, db, categoria_legada: str | None = None) -> dict:
     tipo = _validar_tipo_documento(payload.tipo_documento)
+    categoria = _validar_categoria(payload.categoria, legado_permitido=categoria_legada)
     valor = _dec(payload.valor)
     if valor < 0:
         raise HTTPException(status_code=400, detail="O valor da recorrência não pode ser negativo.")
@@ -1193,7 +1219,7 @@ def _validar_recorrencia_payload(payload: RecorrenciaPayload, db) -> dict:
         "fornecedor_id": fornecedor_id,
         "tipo_documento": tipo,
         "descricao": payload.descricao.strip(),
-        "categoria": _limpar(payload.categoria),
+        "categoria": categoria,
         "valor": float(valor),
         "dia_vencimento": int(payload.dia_vencimento),
     }
@@ -1346,10 +1372,16 @@ def buscar_recorrencia(recorrencia_id: int, db=Depends(get_supabase)):
 @router.put("/recorrencias/{recorrencia_id}")
 def atualizar_recorrencia(recorrencia_id: int, payload: RecorrenciaPayload, db=Depends(get_supabase)):
     try:
-        check = db.table("contas_pagar_recorrencias").select("id").eq("id", recorrencia_id).limit(1).execute()
+        check = (
+            db.table("contas_pagar_recorrencias")
+            .select("id, categoria")
+            .eq("id", recorrencia_id)
+            .limit(1)
+            .execute()
+        )
         if not check.data:
             raise HTTPException(status_code=404, detail="Recorrência não encontrada.")
-        registro = _validar_recorrencia_payload(payload, db)
+        registro = _validar_recorrencia_payload(payload, db, categoria_legada=check.data[0].get("categoria"))
         registro["updated_at"] = _agora_iso()
         resp = db.table("contas_pagar_recorrencias").update(registro).eq("id", recorrencia_id).execute()
         if not resp.data:
@@ -1885,6 +1917,7 @@ def criar_conta_pagar(
 ):
     try:
         tipo = _validar_tipo_documento(payload.tipo_documento) if _limpar(payload.tipo_documento) else None
+        categoria = _validar_categoria(payload.categoria)
         valor_total = _dec(payload.valor_total)
         desconto = _dec(payload.desconto)
         data_emissao = None
@@ -1902,7 +1935,7 @@ def criar_conta_pagar(
             "numero_nf": _limpar(payload.numero_nf),
             "data_emissao": data_emissao,
             "descricao": _limpar(payload.descricao),
-            "categoria": _limpar(payload.categoria),
+            "categoria": categoria,
             "valor_total": float(valor_total),
             "desconto": float(desconto),
             "data_vencimento": parcelas[0]["data_vencimento"],
@@ -1977,6 +2010,11 @@ def atualizar_conta_pagar(
         tipo = atual.get("tipo_documento")
         if "tipo_documento" in dados_payload and dados_payload["tipo_documento"] is not None:
             tipo = _validar_tipo_documento(dados_payload["tipo_documento"])
+        categoria_atual = _limpar(atual.get("categoria"))
+        if "categoria" in dados_payload:
+            categoria = _validar_categoria(dados_payload["categoria"], legado_permitido=categoria_atual)
+        else:
+            categoria = categoria_atual
         valor_total = _dec(dados_payload.get("valor_total", atual.get("valor_total")))
         desconto = _dec(dados_payload.get("desconto", atual.get("desconto")))
         data_emissao = atual.get("data_emissao")
@@ -2033,7 +2071,7 @@ def atualizar_conta_pagar(
             "numero_nf": _limpar(dados_payload.get("numero_nf", atual.get("numero_nf"))),
             "data_emissao": data_emissao,
             "descricao": _limpar(dados_payload.get("descricao", atual.get("descricao"))),
-            "categoria": _limpar(dados_payload.get("categoria", atual.get("categoria"))),
+            "categoria": categoria,
             "valor_total": float(valor_total),
             "desconto": float(desconto),
             "data_vencimento": parcelas[0]["data_vencimento"],

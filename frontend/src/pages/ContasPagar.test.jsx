@@ -167,7 +167,7 @@ beforeEach(() => {
       return { ok: true, json: async () => [{ id: 1, nome: 'Fornecedor Alfa' }] };
     }
     if (url.endsWith('/contas-pagar/categorias')) {
-      return { ok: true, json: async () => ['Material'] };
+      return { ok: true, json: async () => ['COMBUSTIVEL', 'MATERIAL OBRAS', 'OUTROS'] };
     }
     throw new Error(`Chamada inesperada: ${url}`);
   });
@@ -307,6 +307,18 @@ describe('ContasPagar', () => {
     expect(inputFornecedor.value).toBe('Fornecedor Alfa');
     expect(container.querySelector('ul')).toBeNull();
 
+    const selectCategoria = [...container.querySelectorAll('select')].find((select) =>
+      [...select.options].some((opcao) => opcao.value === '' && opcao.textContent === 'Sem categoria'),
+    );
+    expect(selectCategoria).toBeTruthy();
+    expect([...selectCategoria.options].map((opcao) => opcao.textContent)).toEqual([
+      'Sem categoria',
+      'COMBUSTIVEL',
+      'MATERIAL OBRAS',
+      'OUTROS',
+    ]);
+    await definirSelect(selectCategoria, 'MATERIAL OBRAS');
+
     await definirValor(inputPorNome('valor_total'), '100');
     await clicar(botaoPorTexto('Criar título'));
 
@@ -318,7 +330,22 @@ describe('ContasPagar', () => {
     expect(corpo.fornecedor_id).toBe(1);
     expect(corpo.fornecedor_nome).toBeNull();
     expect(corpo.tipo_documento).toBeUndefined();
+    expect(corpo.categoria).toBe('MATERIAL OBRAS');
     expect(corpo.parcelas).toHaveLength(1);
     expect(corpo.parcelas[0].valor).toBe(100);
+  });
+
+  it('mantém categoria legada como opção ao editar um título', async () => {
+    await montar();
+    const botaoEditar = container.querySelector('button[title="Editar / ver título"]');
+    expect(botaoEditar).toBeTruthy();
+    await clicar(botaoEditar);
+
+    const selectCategoria = [...container.querySelectorAll('select')].find((select) =>
+      [...select.options].some((opcao) => opcao.textContent.includes('(legado)')),
+    );
+    expect(selectCategoria).toBeTruthy();
+    expect(selectCategoria.value).toBe('Material');
+    expect([...selectCategoria.options].map((opcao) => opcao.textContent)).toContain('Material (legado)');
   });
 });

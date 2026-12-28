@@ -48,7 +48,7 @@ def _criar_titulo(
         "numero_nf": numero_nf,
         "data_emissao": hoje.isoformat(),
         "descricao": "Título de teste",
-        "categoria": "Material",
+        "categoria": "MATERIAL OBRAS",
         "valor_total": valor_total,
         "desconto": desconto,
         "data_vencimento": parcelas[0]["data_vencimento"],
@@ -416,7 +416,7 @@ def test_recorrencias_geram_titulos_idempotente(contas_pagar_client, db_fake):
             "fornecedor_id": fornecedor["id"],
             "tipo_documento": "Aluguel",
             "descricao": "Aluguel do galpão",
-            "categoria": "Estrutura",
+            "categoria": "PROJETOS",
             "valor": 1500.0,
             "dia_vencimento": 31,
         },
@@ -472,7 +472,7 @@ def test_importacao_xlsx_simulacao_duplicidade_e_criacao(contas_pagar_client, db
         "9001",
         hoje.strftime("%d/%m/%Y"),
         "Material importado",
-        "Material",
+        "MATERIAL OBRAS",
         "100,00",
         "0,00",
         venc.strftime("%d/%m/%Y"),
@@ -735,3 +735,147 @@ def test_baixa_em_lote_usa_tipo_documento_unico_e_fallback_legado(contas_pagar_c
     assert comprovante_legado["numero_nf"] is None
     assert comprovante_legado["descricao"].startswith("Fornecedor X — Boleto CP-")
     assert comprovante_legado["descricao"].endswith("· parcela 1/1")
+
+
+def _payload_titulo(fornecedor_id, categoria):
+    hoje = _hoje()
+    return {
+        "fornecedor_id": fornecedor_id,
+        "categoria": categoria,
+        "descricao": "Título com categoria",
+        "valor_total": 100.0,
+        "desconto": 0,
+        "parcelas": [
+            {
+                "numero": 1,
+                "data_vencimento": (hoje + timedelta(days=10)).isoformat(),
+                "valor": 100.0,
+            }
+        ],
+    }
+
+
+def test_categorias_fixas_validacao_normalizacao_e_legado(contas_pagar_client, db_fake):
+    from utils.documentos_financeiros import CATEGORIAS_CONTAS_PAGAR
+
+    client = contas_pagar_client
+    fornecedor = _criar_fornecedor(client, cnpj="99.111.222/0001-33")
+
+    lista = client.get("/api/contas-pagar/categorias")
+    assert lista.status_code == 200
+    assert lista.json() == CATEGORIAS_CONTAS_PAGAR
+    assert lista.json()[0] == "COMBUSTIVEL"
+    assert lista.json()[-1] == "OUTROS"
+
+    # Normaliza caixa/acentos para o rótulo canônico.
+    criado = client.post("/api/contas-pagar/", json=_payload_titulo(fornecedor["id"], "combustivel"))
+    assert criado.status_code == 201, criado.text
+    titulo = criado.json()
+    assert titulo["categoria"] == "COMBUSTIVEL"
+
+    # Categoria fora da lista é rejeitada no cadastro.
+    invalido = client.post("/api/contas-pagar/", json=_payload_titulo(fornecedor["id"], "Material"))
+    assert invalido.status_code == 400
+    assert "Categoria inválida" in invalido.json()["detail"]
+
+    # Categoria vazia continua permitida (opcional).
+    sem_categoria = client.post("/api/contas-pagar/", json=_payload_titulo(fornecedor["id"], ""))
+    assert sem_categoria.status_code == 201, sem_categoria.text
+    assert sem_categoria.json()["categoria"] is None
+
+    # Atualização com categoria válida normaliza.
+    atualizado = client.put(f"/api/contas-pagar/{titulo['id']}", json={"categoria": "alimentacao"})
+    assert atualizado.status_code == 200, atualizado.text
+    assert atualizado.json()["categoria"] == "ALIMENTAÇÃO"
+
+    # Atualização com categoria inválida é rejeitada.
+    assert client.put(f"/api/contas-pagar/{titulo['id']}", json={"categoria": "Energia"}).status_code == 400
+
+    # Categoria legada (fora da lista) é preservada se não for alterada.
+    db_fake._dados["contas_pagar"][0]["categoria"] = "Material"
+    mantido = client.put(f"/api/contas-pagar/{titulo['id']}", json={"categoria": "Material"})
+    assert mantido.status_code == 200, mantido.text
+    assert mantido.json()["categoria"] == "Material"
+    trocado = client.put(f"/api/contas-pagar/{titulo['id']}", json={"categoria": "MATERIAL OBRAS"})
+    assert trocado.status_code == 200, trocado.text
+    assert trocado.json()["categoria"] == "MATERIAL OBRAS"
+
+    # Recorrência: valida categoria fixa e preserva legado.
+    rec_payload = {
+        "fornecedor_id": fornecedor["id"],
+        "tipo_documento": "Aluguel",
+        "descricao": "Recorrência teste",
+        "categoria": "Energia",
+        "valor": 10.0,
+        "dia_vencimento": 5,
+    }
+    assert client.post("/api/contas-pagar/recorrencias/", json=rec_payload).status_code == 400
+    rec_payload["categoria"] = "detonacoes"
+    rec = client.post("/api/contas-pagar/recorrencias/", json=rec_payload)
+    assert rec.status_code == 201, rec.text
+    assert rec.json()["categoria"] == "DETONAÇÕES"
+    db_fake._dados["contas_pagar_recorrencias"][0]["categoria"] = "Estrutura"
+    rec_payload["categoria"] = "Estrutura"
+    rec_legado = client.put(f"/api/contas-pagar/recorrencias/{rec.json()['id']}", json=rec_payload)
+    assert rec_legado.status_code == 200, rec_legado.text
+    assert rec_legado.json()["categoria"] == "Estrutura"
+
+
+def test_importacao_valida_categoria_fixa(contas_pagar_client, db_fake):
+    client = contas_pagar_client
+    hoje = _hoje()
+    wb = Workbook()
+    ws = wb.active
+    ws.append(
+        [
+            "Fornecedor",
+            "CNPJ",
+            "Tipo do Documento",
+            "Número NF",
+            "Data de Emissão",
+            "Descrição",
+            "Categoria",
+            "Valor Total",
+            "Desconto",
+            "Data de Vencimento",
+            "Parcelas",
+        ]
+    )
+
+    def linha(nome, categoria, numero_nf):
+        return [
+            nome,
+            "",
+            "Nota Fiscal",
+            numero_nf,
+            hoje.strftime("%d/%m/%Y"),
+            "Importado",
+            categoria,
+            "100,00",
+            "0,00",
+            (hoje + timedelta(days=10)).strftime("%d/%m/%Y"),
+            1,
+        ]
+
+    ws.append(linha("Fornecedor Cat Valida", "material construcao", "9001"))
+    ws.append(linha("Fornecedor Cat Invalida", "Categoria X", "9002"))
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    resp = client.post(
+        "/api/contas-pagar/importar",
+        data={"simular": "false", "ignorar_duplicados": "true"},
+        files={
+            "file": (
+                "contas.xlsx",
+                buffer.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    corpo = resp.json()
+    assert corpo["importados"] == 1
+    assert len(corpo["erros"]) == 1
+    assert "Categoria inválida" in corpo["erros"][0]["mensagem"]
+    assert db_fake._dados["contas_pagar"][0]["categoria"] == "MATERIAL CONSTRUÇÃO"
+    assert db_fake._dados["contas_pagar"][0]["fornecedor_nome"] == "Fornecedor Cat Valida"

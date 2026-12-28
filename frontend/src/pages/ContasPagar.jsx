@@ -390,19 +390,22 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
             </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Categoria</label>
-              <input
-                type="text"
-                list="categorias-contas-pagar"
+              <select
                 value={form.categoria}
                 onChange={(e) => alterar('categoria', e.target.value)}
                 disabled={bloqueado}
-                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
-              />
-              <datalist id="categorias-contas-pagar">
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white disabled:bg-slate-100"
+              >
+                <option value="">Sem categoria</option>
+                {form.categoria && !categorias.includes(form.categoria) && (
+                  <option value={form.categoria}>{form.categoria} (legado)</option>
+                )}
                 {categorias.map((categoria) => (
-                  <option key={categoria} value={categoria} />
+                  <option key={categoria} value={categoria}>
+                    {categoria}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -1298,7 +1301,7 @@ function ModalFornecedor({ fornecedor, onFechar, onSalvo, showToast }) {
   );
 }
 
-function AbaRecorrencias({ fornecedores, showToast, onTitulosGerados }) {
+function AbaRecorrencias({ fornecedores, categorias = [], showToast, onTitulosGerados }) {
   const [templates, setTemplates] = useState([]);
   const [pendentes, setPendentes] = useState([]);
   const [mes, setMes] = useState(() => hojeISO().slice(0, 7));
@@ -1425,6 +1428,7 @@ function AbaRecorrencias({ fornecedores, showToast, onTitulosGerados }) {
         <ModalRecorrencia
           template={modal.template}
           fornecedores={fornecedores}
+          categorias={categorias}
           onFechar={() => setModal(null)}
           onSalvo={async () => { setModal(null); await carregar(); }}
           showToast={showToast}
@@ -1442,7 +1446,7 @@ function AbaRecorrencias({ fornecedores, showToast, onTitulosGerados }) {
   );
 }
 
-function ModalRecorrencia({ template, fornecedores, onFechar, onSalvo, showToast }) {
+function ModalRecorrencia({ template, fornecedores, categorias = [], onFechar, onSalvo, showToast }) {
   const [form, setForm] = useState({
     fornecedor_id: template?.fornecedor_id ? String(template.fornecedor_id) : '',
     tipo_documento: template?.tipo_documento || 'Aluguel',
@@ -1516,7 +1520,21 @@ function ModalRecorrencia({ template, fornecedores, onFechar, onSalvo, showToast
             </label>
             <label className="block space-y-1.5 text-xs font-bold text-slate-600">
               Categoria
-              <input type="text" value={form.categoria} onChange={(e) => alterar('categoria', e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm" />
+              <select
+                value={form.categoria}
+                onChange={(e) => alterar('categoria', e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
+              >
+                <option value="">Sem categoria</option>
+                {form.categoria && !categorias.includes(form.categoria) && (
+                  <option value={form.categoria}>{form.categoria} (legado)</option>
+                )}
+                {categorias.map((categoria) => (
+                  <option key={categoria} value={categoria}>
+                    {categoria}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
           <label className="block space-y-1.5 text-xs font-bold text-slate-600">
@@ -1932,10 +1950,13 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
               </label>
               <label className="space-y-1 text-[10px] font-bold text-slate-400 uppercase">
                 Categoria
-                <input type="text" list="categorias-filtro-contas" value={filtros.categoria} onChange={(e) => atualizarFiltro('categoria', e.target.value)} placeholder="Todas" className="block w-36 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700" />
-                <datalist id="categorias-filtro-contas">
-                  {categorias.map((c) => <option key={c} value={c} />)}
-                </datalist>
+                <select value={filtros.categoria} onChange={(e) => atualizarFiltro('categoria', e.target.value)} className="block max-w-48 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white">
+                  <option value="">Todas</option>
+                  {filtros.categoria && !categorias.includes(filtros.categoria) && (
+                    <option value={filtros.categoria}>{filtros.categoria}</option>
+                  )}
+                  {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
               </label>
               <label className="space-y-1 text-[10px] font-bold text-slate-400 uppercase">
                 Tipo
@@ -2128,7 +2149,7 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
       )}
 
       {aba === 'recorrencias' && (
-        <AbaRecorrencias fornecedores={fornecedores} showToast={showToast} onTitulosGerados={recarregarTudo} />
+        <AbaRecorrencias fornecedores={fornecedores} categorias={categorias} showToast={showToast} onTitulosGerados={recarregarTudo} />
       )}
 
       {aba === 'relatorios' && (

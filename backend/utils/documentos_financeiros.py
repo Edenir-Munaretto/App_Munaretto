@@ -3,6 +3,20 @@ import unicodedata
 
 TIPOS_DOCUMENTO = ["Nota Fiscal", "Boleto", "Pix", "Diversas", "Aluguel", "Imposto", "Folha Pag."]
 FORMAS_PAGAMENTO = ["boleto", "dda", "pix", "ted", "dinheiro", "cartao"]
+CATEGORIAS_CONTAS_PAGAR = [
+    "COMBUSTIVEL",
+    "MECANICA",
+    "BORRACHARIA",
+    "ALIMENTAÇÃO",
+    "MATERIAL ESCRITORIO",
+    "MATERIAL CONSTRUÇÃO",
+    "EPI/EPC",
+    "MATERIAL OBRAS",
+    "IMPOSTO",
+    "PROJETOS",
+    "DETONAÇÕES",
+    "OUTROS",
+]
 ACOES_HISTORICO = [
     "criacao",
     "edicao",
@@ -78,6 +92,16 @@ def normalizar_tipo_documento(valor) -> str | None:
     for tipo in TIPOS_DOCUMENTO:
         if normalizar_texto(tipo) == chave:
             return tipo
+    return None
+
+
+def normalizar_categoria_contas_pagar(valor) -> str | None:
+    chave = normalizar_texto(valor)
+    if not chave:
+        return None
+    for categoria in CATEGORIAS_CONTAS_PAGAR:
+        if normalizar_texto(categoria) == chave:
+            return categoria
     return None
 
 
