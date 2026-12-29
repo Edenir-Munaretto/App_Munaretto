@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Camera, CheckCircle2, XCircle, MinusCircle, FileDown,
   RefreshCw, Trash2, MapPin, Calendar, User, Users, Truck, Briefcase,
@@ -13,6 +13,7 @@ import {
   obterInspecaoLocal,
   registrarFotoLocal,
   removerFotoLocal,
+  salvarObservacaoLocal,
   salvarRespostaLocal,
 } from '../../offline/inspecoes';
 import {
@@ -67,15 +68,76 @@ function ItemChecklist({
 }) {
   const [obs, setObs] = useState(item.observacao || '');
   const [enviandoFoto, setEnviandoFoto] = useState(false);
-  const inputFoto = useRef(null);
+  const obsRef = useRef(item.observacao || '');
+  const obsSalvaRef = useRef(item.observacao || '');
+  const obsPropRef = useRef(item.observacao || '');
+  const obsTimer = useRef(null);
+  const persistirRef = useRef(null);
 
   useEffect(() => {
-    setObs(item.observacao || '');
+    const nova = item.observacao || '';
+    if (nova === obsPropRef.current) return;
+    obsPropRef.current = nova;
+    // Atualização vinda do pai (ex.: após responder/foto): não sobrescreve
+    // texto que o usuário digitou e ainda não foi persistido.
+    if (obsRef.current !== obsSalvaRef.current) return;
+    obsRef.current = nova;
+    obsSalvaRef.current = nova;
+    setObs(nova);
   }, [item.observacao]);
 
-  const escolherArquivo = async (evento) => {
-    const arquivo = evento.target.files?.[0];
-    evento.target.value = '';
+  const persistirObservacao = async (valor) => {
+    if (!permitidoEditar || valor === obsSalvaRef.current) return;
+    const ok = await onObservacao(item, valor);
+    if (ok) obsSalvaRef.current = valor;
+  };
+  persistirRef.current = persistirObservacao;
+
+  useEffect(() => {
+    if (!permitidoEditar) return undefined;
+    const salvarAgora = () => {
+      if (obsTimer.current) {
+        clearTimeout(obsTimer.current);
+        obsTimer.current = null;
+      }
+      persistirRef.current?.(obsRef.current);
+    };
+    const aoOcultar = () => {
+      if (document.visibilityState === 'hidden') salvarAgora();
+    };
+    document.addEventListener('visibilitychange', aoOcultar);
+    window.addEventListener('pagehide', salvarAgora);
+    return () => {
+      document.removeEventListener('visibilitychange', aoOcultar);
+      window.removeEventListener('pagehide', salvarAgora);
+      if (obsTimer.current) {
+        clearTimeout(obsTimer.current);
+        obsTimer.current = null;
+      }
+    };
+  }, [permitidoEditar]);
+
+  const aoDigitarObs = (valor) => {
+    obsRef.current = valor;
+    setObs(valor);
+    if (!permitidoEditar) return;
+    if (obsTimer.current) clearTimeout(obsTimer.current);
+    obsTimer.current = setTimeout(() => {
+      obsTimer.current = null;
+      persistirRef.current?.(obsRef.current);
+    }, 700);
+  };
+
+  const aoSairObs = () => {
+    if (!permitidoEditar) return;
+    if (obsTimer.current) {
+      clearTimeout(obsTimer.current);
+      obsTimer.current = null;
+    }
+    persistirRef.current?.(obsRef.current);
+  };
+
+  const processarArquivo = async (arquivo) => {
     if (!arquivo) return;
     if (!mimeFotoPermitido(arquivo.type)) return;
     setEnviandoFoto(true);
@@ -84,6 +146,43 @@ function ItemChecklist({
     } finally {
       setEnviandoFoto(false);
     }
+  };
+
+  // Input novo a cada captura (como no módulo de O.S.): evita o bug do
+  // Android em que o mesmo input deixa de abrir a câmera e reduz o risco de o
+  // sistema encerrar a página com o input antigo preso na atividade da câmera.
+  const abrirCamera = () => {
+    if (enviandoFoto) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.setAttribute('capture', 'environment');
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    let concluido = false;
+    let timerFoco = null;
+
+    function limpar() {
+      if (timerFoco) clearTimeout(timerFoco);
+      window.removeEventListener('focus', aoFoco);
+      if (input.parentNode) input.parentNode.removeChild(input);
+    }
+    function concluir(arquivo) {
+      if (concluido) return;
+      concluido = true;
+      limpar();
+      if (arquivo) processarArquivo(arquivo);
+    }
+    function aoFoco() {
+      if (timerFoco) clearTimeout(timerFoco);
+      timerFoco = setTimeout(() => concluir(input.files?.[0] || null), 1200);
+    }
+    input.addEventListener('change', () => {
+      if (timerFoco) clearTimeout(timerFoco);
+      concluir(input.files?.[0] || null);
+    }, { once: true });
+    window.addEventListener('focus', aoFoco);
+    input.click();
   };
 
   const botoes = (opcoesResposta || []).map((opcao) => ({
@@ -114,7 +213,7 @@ function ItemChecklist({
             key={valor}
             type="button"
             disabled={!permitidoEditar}
-            onClick={() => onResposta(item, valor, obs)}
+            onClick={() => onResposta(item, valor, obsRef.current)}
             className={`min-h-11 rounded-xl border text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all disabled:opacity-60 ${
               item.resposta === valor ? ativo : inativo
             }`}
@@ -132,10 +231,8 @@ function ItemChecklist({
           </label>
           <textarea
             value={obs}
-            onChange={(e) => setObs(e.target.value)}
-            onBlur={() => {
-              if (permitidoEditar && obs !== (item.observacao || '')) onObservacao(item, obs);
-            }}
+            onChange={(e) => aoDigitarObs(e.target.value)}
+            onBlur={aoSairObs}
             readOnly={!permitidoEditar}
             rows={2}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 resize-y"
@@ -184,17 +281,9 @@ function ItemChecklist({
         )}
         {permitidoEditar && (
           <>
-            <input
-              ref={inputFoto}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={escolherArquivo}
-            />
             <button
               type="button"
-              onClick={() => inputFoto.current?.click()}
+              onClick={abrirCamera}
               disabled={enviandoFoto}
               className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50"
             >
@@ -226,6 +315,31 @@ export default function EditorInspecao({
   const [dados, setDados] = useState(inspecao);
   const [finalizando, setFinalizando] = useState(false);
   const [obsGeral, setObsGeral] = useState(inspecao.observacoes || '');
+  const obsGeralRef = useRef(inspecao.observacoes || '');
+  const obsGeralSalvoRef = useRef(inspecao.observacoes || '');
+  const obsGeralTimer = useRef(null);
+  const salvamentosPendentes = useRef(new Set());
+
+  // Bloqueia pull-to-refresh/scroll elástico do documento apenas enquanto o
+  // editor está aberto (não interfere nos demais módulos).
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const html = document.documentElement;
+    const body = document.body;
+    const htmlAnterior = html?.style.getPropertyValue('overscroll-behavior-y') || '';
+    const bodyAnterior = body?.style.getPropertyValue('overscroll-behavior-y') || '';
+    html?.style.setProperty('overscroll-behavior-y', 'none');
+    if (body) body.style.setProperty('overscroll-behavior-y', 'none');
+    return () => {
+      if (!html) return;
+      if (htmlAnterior) html.style.setProperty('overscroll-behavior-y', htmlAnterior);
+      else html.style.removeProperty('overscroll-behavior-y');
+      if (body) {
+        if (bodyAnterior) body.style.setProperty('overscroll-behavior-y', bodyAnterior);
+        else body.style.removeProperty('overscroll-behavior-y');
+      }
+    };
+  }, []);
 
   const recarregar = async () => {
     const local = await obterInspecaoLocal(inspecao.id_local);
@@ -238,8 +352,14 @@ export default function EditorInspecao({
     obterInspecaoLocal(inspecao.id_local).then((local) => {
       if (!ativo || !local) return;
       setDados(local);
-      setObsGeral(local.observacoes || '');
-    });
+      const observacoesLocais = local.observacoes || '';
+      // Não sobrescreve observação geral que o usuário está digitando.
+      if (obsGeralRef.current === obsGeralSalvoRef.current) {
+        obsGeralRef.current = observacoesLocais;
+        obsGeralSalvoRef.current = observacoesLocais;
+        setObsGeral(observacoesLocais);
+      }
+    }).catch(() => { /* mantém os dados já exibidos */ });
     return () => { ativo = false; };
   }, [inspecao.id_local, inspecao.atualizado_em]);
 
@@ -269,8 +389,17 @@ export default function EditorInspecao({
   const opcoesResposta = respostasDoTipo(tipoResposta);
   const permiteObservacaoItem = tipoResposta === 'conforme_nao_conforme_na';
 
+  // Evita corrida entre o salvamento automático de observações e outra
+  // gravação no mesmo registro (resposta/foto): ambas fazem ler-alterar-gravar.
+  const aguardarSalvamentos = useCallback(async () => {
+    while (salvamentosPendentes.current.size) {
+      await Promise.all([...salvamentosPendentes.current]);
+    }
+  }, []);
+
   const responder = async (item, resposta, observacao) => {
     try {
+      await aguardarSalvamentos();
       await salvarRespostaLocal(dados.id_local, item.classificacao, resposta, observacao, item.geolocalizacao);
       await recarregar();
     } catch (erro) {
@@ -278,21 +407,45 @@ export default function EditorInspecao({
     }
   };
 
-  const salvarObservacao = async (item, observacao) => {
-    if (!item.resposta) return;
-    try {
-      await salvarRespostaLocal(dados.id_local, item.classificacao, item.resposta, observacao, item.geolocalizacao);
-      await recarregar();
-    } catch (erro) {
-      mostrarToast?.(erro.message || 'Erro ao salvar a observação.', 'error');
-    }
-  };
+  const salvarObservacao = useCallback((item, observacao) => {
+    if (!editavel) return Promise.resolve(false);
+    const valor = observacao ?? '';
+    const promessa = (async () => {
+      try {
+        await salvarObservacaoLocal(
+          dados.id_local,
+          item.classificacao,
+          valor || null,
+          item.item_local_id || null,
+        );
+        setDados((atual) => ({
+          ...atual,
+          pendente_sync: true,
+          sync_estado: 'pendente',
+          itens: (atual.itens || []).map((i) => {
+            const mesmoItem = item.item_local_id
+              ? i.item_local_id === item.item_local_id
+              : i.classificacao === item.classificacao;
+            return mesmoItem ? { ...i, observacao: valor || null } : i;
+          }),
+        }));
+        return true;
+      } catch (erro) {
+        mostrarToast?.(erro.message || 'Erro ao salvar a observação.', 'error');
+        return false;
+      }
+    })();
+    salvamentosPendentes.current.add(promessa);
+    promessa.finally(() => salvamentosPendentes.current.delete(promessa));
+    return promessa;
+  }, [dados.id_local, editavel, mostrarToast]);
 
   const adicionarFoto = async (item, arquivo) => {
     try {
       const capturadoEm = await dataCapturaDaFoto(arquivo);
       const comprimida = await comprimirImagem(arquivo);
       const geolocalizacao = await capturarGeolocalizacao();
+      await aguardarSalvamentos();
       await registrarFotoLocal({
         idLocal: dados.id_local,
         classificacao: item.classificacao,
@@ -308,6 +461,7 @@ export default function EditorInspecao({
 
   const removerFoto = async (foto) => {
     try {
+      await aguardarSalvamentos();
       await removerFotoLocal(foto.id_local);
       await recarregar();
     } catch (erro) {
@@ -315,23 +469,85 @@ export default function EditorInspecao({
     }
   };
 
-  const salvarObservacoes = async () => {
-    if (!editavel || obsGeral === (dados.observacoes || '')) return;
-    try {
-      await atualizarMetadadosLocal(dados.id_local, { observacoes: obsGeral.trim() || null });
-      await recarregar();
-    } catch (erro) {
-      mostrarToast?.(erro.message || 'Erro ao salvar as observações.', 'error');
+  const salvarObservacoes = useCallback((valor = obsGeralRef.current) => {
+    if (!editavel) return Promise.resolve(false);
+    const texto = String(valor ?? '').trim();
+    if (texto === (obsGeralSalvoRef.current || '').trim()) return Promise.resolve(true);
+    const promessa = (async () => {
+      try {
+        await atualizarMetadadosLocal(dados.id_local, { observacoes: texto || null });
+        obsGeralSalvoRef.current = texto;
+        setDados((atual) => ({
+          ...atual,
+          observacoes: texto || null,
+          pendente_sync: true,
+          sync_estado: 'pendente',
+        }));
+        return true;
+      } catch (erro) {
+        mostrarToast?.(erro.message || 'Erro ao salvar as observações.', 'error');
+        return false;
+      }
+    })();
+    salvamentosPendentes.current.add(promessa);
+    promessa.finally(() => salvamentosPendentes.current.delete(promessa));
+    return promessa;
+  }, [dados.id_local, editavel, mostrarToast]);
+
+  // Salvamento automático das observações gerais enquanto digita.
+  useEffect(() => {
+    if (!editavel) return undefined;
+    const atual = (obsGeral || '').trim();
+    const salvo = (obsGeralSalvoRef.current || '').trim();
+    if (atual === salvo) return undefined;
+    obsGeralTimer.current = setTimeout(() => {
+      obsGeralTimer.current = null;
+      salvarObservacoes(obsGeralRef.current);
+    }, 700);
+    return () => {
+      if (obsGeralTimer.current) {
+        clearTimeout(obsGeralTimer.current);
+        obsGeralTimer.current = null;
+      }
+    };
+  }, [obsGeral, editavel, salvarObservacoes]);
+
+  useEffect(() => {
+    if (!editavel) return undefined;
+    const salvarAgora = () => salvarObservacoes(obsGeralRef.current);
+    const aoOcultar = () => {
+      if (document.visibilityState === 'hidden') salvarAgora();
+    };
+    document.addEventListener('visibilitychange', aoOcultar);
+    window.addEventListener('pagehide', salvarAgora);
+    return () => {
+      document.removeEventListener('visibilitychange', aoOcultar);
+      window.removeEventListener('pagehide', salvarAgora);
+    };
+  }, [editavel, salvarObservacoes]);
+
+  const aoDigitarObsGeral = (valor) => {
+    obsGeralRef.current = valor;
+    setObsGeral(valor);
+  };
+
+  const aoSairObsGeral = () => {
+    if (obsGeralTimer.current) {
+      clearTimeout(obsGeralTimer.current);
+      obsGeralTimer.current = null;
     }
+    salvarObservacoes(obsGeralRef.current);
   };
 
   const finalizar = async () => {
     if (finalizando) return;
     setFinalizando(true);
     try {
-      if (editavel && obsGeral !== (dados.observacoes || '')) {
-        await salvarObservacoes();
+      if (editavel) {
+        const salvou = await salvarObservacoes(obsGeralRef.current);
+        if (!salvou) return;
       }
+      await aguardarSalvamentos();
       await finalizarInspecaoLocal(dados.id_local);
       await recarregar();
       mostrarToast?.('Inspeção finalizada. Sincronize para enviar ao servidor.');
@@ -391,7 +607,7 @@ export default function EditorInspecao({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-contain">
         <div className="max-w-3xl mx-auto p-3 sm:p-5 space-y-4">
           {dados.sync_erro && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 flex gap-2">
@@ -474,8 +690,8 @@ export default function EditorInspecao({
             </label>
             <textarea
               value={obsGeral}
-              onChange={(e) => setObsGeral(e.target.value)}
-              onBlur={salvarObservacoes}
+              onChange={(e) => aoDigitarObsGeral(e.target.value)}
+              onBlur={aoSairObsGeral}
               readOnly={!editavel}
               rows={4}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 resize-y read-only:opacity-80"

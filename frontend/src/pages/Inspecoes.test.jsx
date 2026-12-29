@@ -415,6 +415,77 @@ describe('Inspecoes', () => {
     expect(window.localStorage.getItem('inspecoes_modo_7')).toBe('gestor');
   });
 
+  it('reabre a inspeção que estava aberta antes de recarregar a página', async () => {
+    await dbPut('insp_inspecoes', {
+      id_local: 'insp-restaurada',
+      id_servidor: null,
+      codigo: null,
+      usuario_id: 7,
+      status: 'rascunho',
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      sync_erro: null,
+      atividade_id: 1,
+      atividade_nome: 'Segurança',
+      modelo_id: 1,
+      modelo_nome: 'Inspeção de Segurança',
+      tipo_resposta: 'conforme_nao_conforme_na',
+      local_inspecao: 'Obra Restaurada',
+      data_inspecao: '2026-11-27',
+      iniciada_em: '2026-11-27T10:00:00Z',
+      inspetor_nome: 'Técnico',
+      itens: [
+        {
+          item_local_id: 'item-restaurado',
+          grupo_ordem: 1,
+          grupo_nome: 'Verificações',
+          ordem: 1,
+          classificacao: '1.1',
+          pergunta: 'EPIs conferidos?',
+          exige_foto: false,
+          resposta: null,
+          observacao: null,
+          fotos: [],
+        },
+      ],
+      assinantes: [],
+      criado_em: '2026-11-27T10:00:00Z',
+      atualizado_em: '2026-11-27T10:00:00Z',
+    });
+    window.localStorage.setItem(
+      'inspecoes_aberta_7',
+      JSON.stringify({ id_local: 'insp-restaurada', id_servidor: null }),
+    );
+
+    apiFetchMock.mockImplementation(async (url) => {
+      const alvo = String(url);
+      if (alvo.endsWith('/inspecoes/opcoes')) return resposta(OPCOES_VAZIAS);
+      if (alvo.includes('/inspecoes/?status=rascunho')) return resposta([]);
+      if (alvo.includes('/inspecoes/?somente_meus=true')) return resposta([]);
+      if (alvo.endsWith('/inspecoes/')) return resposta([]);
+      return resposta({});
+    });
+
+    await act(async () => {
+      root.render(
+        <Inspecoes
+          usuarioAtual={{ id: 7, nome: 'Técnico', permissoes: ['inspecoes_campo'] }}
+        />,
+      );
+    });
+    await esperarTexto('Finalizar inspeção');
+
+    expect(container.textContent).toContain('Obra Restaurada');
+    expect(container.textContent).toContain('Finalizar inspeção');
+
+    await act(async () => { container.querySelector('button[title="Voltar"]').click(); });
+    await esperarTexto('Nova Inspeção');
+    for (let i = 0; i < 20 && window.localStorage.getItem('inspecoes_aberta_7') !== null; i += 1) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    }
+    expect(window.localStorage.getItem('inspecoes_aberta_7')).toBeNull();
+  });
+
   it('gestor continua vendo concluídas e canceladas', async () => {
     const base = {
       usuario_id: 7,

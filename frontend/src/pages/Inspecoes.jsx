@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import { abrirPdfAutenticado } from '../utils/abrirPdf';
-import { gravarLocal, lerLocal } from '../utils/storage';
+import { gravarLocal, lerLocal, removerLocal } from '../utils/storage';
 import { testarConexao, estaEmWifi } from '../offline/offline';
 import {
   contarPendentesInspecoes,
@@ -33,9 +33,27 @@ import { usePaginacao } from '../hooks/usePaginacao';
 import {
   ROTULO_STATUS, CORES_STATUS, formatarData, formatarDataHora,
 } from '../components/inspecoes/comum';
+import { registrarEventoInspecao } from '../components/inspecoes/diagnostico';
 
 const CLASSE_INPUT =
   'w-full min-h-10 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100';
+
+function lerInspecaoAberta(chave) {
+  try {
+    const bruto = lerLocal(chave);
+    if (!bruto) return null;
+    const dados = JSON.parse(bruto);
+    if (!dados || (!dados.id_local && dados.id_servidor == null)) return null;
+    return { id_local: dados.id_local || null, id_servidor: dados.id_servidor ?? null };
+  } catch {
+    return null;
+  }
+}
+
+function idDaInspecao(registro) {
+  if (!registro) return null;
+  return registro.id_local || (registro.id_servidor != null ? `srv-${registro.id_servidor}` : null);
+}
 
 function BadgePendente({ children }) {
   return (
@@ -52,6 +70,12 @@ export default function Inspecoes({ usuarioAtual }) {
   const temCampo = permissoes.includes('inspecoes_campo');
   const podeAlternarModo = temGestor && temCampo;
   const chaveModo = `inspecoes_modo_${usuarioAtual?.id ?? 'anon'}`;
+  const chaveAberta = `inspecoes_aberta_${usuarioAtual?.id ?? 'anon'}`;
+
+  // Inspeção que estava aberta antes de uma recarga/recriação da página:
+  // reabre o editor em vez de voltar para a lista.
+  const [marcadorInicial] = useState(() => lerInspecaoAberta(chaveAberta));
+  const [restauracaoPendente, setRestauracaoPendente] = useState(() => marcadorInicial != null);
 
   const [modoPreferido, setModoPreferido] = useState(() => (
     lerLocal(chaveModo) === 'campo' ? 'campo' : 'gestor'
@@ -179,6 +203,84 @@ export default function Inspecoes({ usuarioAtual }) {
     })();
     return () => { ativo = false; };
   }, [carregarLocal, carregarOpcoesLocais]);
+
+  // Mantém o marcador da inspeção aberta em dia (limpo ao fechar/excluir).
+  useEffect(() => {
+    if (restauracaoPendente) return;
+    if (aberta) {
+      const idLocal = idDaInspecao(aberta);
+      const idServidor = aberta.id_servidor ?? null;
+      if (idLocal || idServidor != null) {
+        gravarLocal(chaveAberta, JSON.stringify({ id_local: idLocal, id_servidor: idServidor }));
+      }
+    } else {
+      removerLocal(chaveAberta);
+    }
+  }, [aberta, chaveAberta, restauracaoPendente]);
+
+  // Reabre a inspeção que estava aberta antes de a página ser recarregada
+  // (SO descartou a aba/PWA, câmera, atualização etc.).
+  useEffect(() => {
+    if (carregando || !restauracaoPendente) return undefined;
+    let ativo = true;
+    (async () => {
+      const marcador = marcadorInicial;
+      let local = null;
+      try {
+        if (marcador?.id_local) local = await obterInspecaoLocal(marcador.id_local);
+        if (!local && marcador?.id_servidor != null && online) {
+          const res = await apiFetch(`${API_URL}/inspecoes/${marcador.id_servidor}`, {
+            signal: AbortSignal.timeout(15000),
+          });
+          const dados = await res.json().catch(() => null);
+          if (res.ok) {
+            const importada = await salvarInspecaoServidor(dados);
+            local = (await obterInspecaoLocal(importada.id_local)) || importada;
+          }
+        }
+      } catch {
+        local = null;
+      }
+      if (!ativo) return;
+      if (local) {
+        setAberta(local);
+        registrarEventoInspecao('editor-restaurado', { id_local: local.id_local });
+        mostrarToast('Inspeção restaurada.');
+      } else {
+        removerLocal(chaveAberta);
+      }
+      setRestauracaoPendente(false);
+    })();
+    return () => { ativo = false; };
+  }, [carregando, restauracaoPendente, marcadorInicial, online, chaveAberta, mostrarToast]);
+
+  // Diagnóstico: registra eventos que ajudam a descobrir o que precedeu um
+  // fechamento inesperado do editor (recarga, segundo plano, pagehide).
+  useEffect(() => {
+    registrarEventoInspecao('modulo-montado', { tinha_aberta: marcadorInicial ? 1 : 0 });
+    const aoOcultar = () => {
+      if (document.visibilityState === 'hidden') registrarEventoInspecao('pagina-oculta');
+    };
+    const aoSair = () => registrarEventoInspecao('pagehide');
+    document.addEventListener('visibilitychange', aoOcultar);
+    window.addEventListener('pagehide', aoSair);
+    return () => {
+      document.removeEventListener('visibilitychange', aoOcultar);
+      window.removeEventListener('pagehide', aoSair);
+    };
+  }, [marcadorInicial]);
+
+  const idAbertoAnteriorRef = useRef(null);
+  useEffect(() => {
+    const anterior = idAbertoAnteriorRef.current;
+    const atual = idDaInspecao(aberta);
+    if (atual && atual !== anterior) {
+      registrarEventoInspecao('editor-aberto', { id_local: atual });
+    } else if (!atual && anterior) {
+      registrarEventoInspecao('editor-fechado');
+    }
+    idAbertoAnteriorRef.current = atual;
+  }, [aberta]);
 
   // Monitor de conectividade real (Wi-Fi sem internet engana o navigator.onLine).
   useEffect(() => {
@@ -458,7 +560,7 @@ export default function Inspecoes({ usuarioAtual }) {
   const podeEditar = (item) => item.status === 'rascunho'
     && (Number(item.usuario_id) === Number(usuarioAtual?.id) || !item.usuario_id);
 
-  if (carregando) {
+  if (carregando || restauracaoPendente) {
     return (
       <div className="flex items-center justify-center py-24">
         <div className="text-center">

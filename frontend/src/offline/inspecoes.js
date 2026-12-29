@@ -505,6 +505,25 @@ export async function salvarRespostaLocal(idLocal, classificacao, resposta, obse
   });
 }
 
+export async function salvarObservacaoLocal(idLocal, classificacao, observacao, itemLocalId = null) {
+  const registro = await dbGet('insp_inspecoes', idLocal);
+  if (!registro) throw new Error('Inspeção local não encontrada.');
+  if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
+  const alvo = (item) => (
+    itemLocalId ? item.item_local_id === itemLocalId : item.classificacao === classificacao
+  );
+  const itens = (registro.itens || []).map((item) => (
+    alvo(item) ? { ...item, observacao: observacao || null } : item
+  ));
+  await dbPut('insp_inspecoes', {
+    ...registro,
+    itens,
+    pendente_sync: true,
+    sync_estado: 'pendente',
+    atualizado_em: new Date().toISOString(),
+  });
+}
+
 export async function registrarFotoLocal({ idLocal, classificacao, arquivo, capturado_em, geolocalizacao }) {
   const registro = await dbGet('insp_inspecoes', idLocal);
   if (!registro) throw new Error('Inspeção local não encontrada.');

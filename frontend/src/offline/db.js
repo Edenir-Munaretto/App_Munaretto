@@ -65,10 +65,16 @@ function abrirDb() {
     };
     req.onsuccess = () => {
       const db = req.result;
-      // Outra aba abriu uma versão NOVA: fecha esta conexão e recarrega.
+      // Outra aba abriu uma versão NOVA (ou outra conexão fechou o banco):
+      // apenas descarta a conexão. A próxima operação reabre o banco sob
+      // demanda — recarregar a página aqui fechava telas abertas (ex.: o
+      // editor de inspeção) no meio do preenchimento.
       db.onversionchange = () => {
         db.close();
-        window.location.reload();
+        _dbPromise = null;
+      };
+      db.onclose = () => {
+        _dbPromise = null;
       };
       resolve(db);
     };

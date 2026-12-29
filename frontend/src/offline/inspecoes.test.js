@@ -17,6 +17,7 @@ import {
   prepararPacoteInspecoes,
   registrarFotoLocal,
   removerInspecaoLocalPorServidor,
+  salvarObservacaoLocal,
   salvarRespostaLocal,
 } from './inspecoes';
 import { sincronizarInspecoes } from './syncInspecoes';
@@ -104,6 +105,24 @@ describe('offline de inspeções', () => {
     expect(finalizada.status).toBe('concluida');
     const local = await obterInspecaoLocal(registro.id_local);
     expect(local.itens.find((i) => i.classificacao === '1.2').fotos).toHaveLength(1);
+  });
+
+  it('salva observação do item mesmo sem resposta e preserva a resposta existente', async () => {
+    const registro = await criarInspecaoLocal(formBase());
+    const item = registro.itens[0];
+
+    await salvarObservacaoLocal(registro.id_local, item.classificacao, 'Constatação inicial', item.item_local_id);
+    let local = await obterInspecaoLocal(registro.id_local);
+    let atualizado = local.itens.find((i) => i.item_local_id === item.item_local_id);
+    expect(atualizado.observacao).toBe('Constatação inicial');
+    expect(atualizado.resposta).toBeNull();
+
+    await salvarRespostaLocal(registro.id_local, item.classificacao, 'conforme');
+    await salvarObservacaoLocal(registro.id_local, item.classificacao, 'Observação revisada', item.item_local_id);
+    local = await obterInspecaoLocal(registro.id_local);
+    atualizado = local.itens.find((i) => i.item_local_id === item.item_local_id);
+    expect(atualizado.resposta).toBe('conforme');
+    expect(atualizado.observacao).toBe('Observação revisada');
   });
 
   it('modelo Sim/Não/N/A usa o tipo de serviço e dispensa observação por item', async () => {
