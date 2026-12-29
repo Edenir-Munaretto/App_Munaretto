@@ -32,6 +32,58 @@ const OPCOES = {
   equipes: [],
 };
 
+const OPCOES_TACOGRAFO = {
+  atividades: [{ id: 1, nome: 'Segurança', ativo: true }],
+  modelos: [
+    {
+      id: 20,
+      atividade_id: 1,
+      nome: 'Inspeção de Segurança - Disco de Tacógrafo',
+      ativo: true,
+      tipo_resposta: 'sim_nao_na',
+      assinatura_cargo: 'motorista',
+      itens: [{ id: 1 }],
+    },
+    {
+      id: 21,
+      atividade_id: 1,
+      nome: 'Inspeção Geral',
+      ativo: true,
+      tipo_resposta: 'conforme_nao_conforme_na',
+      itens: [{ id: 2 }],
+    },
+  ],
+  obras: [],
+  funcionarios: [
+    { id: 10, nome: 'Ana Motorista', cargo: 'Motorista Muqueiro' },
+    { id: 11, nome: 'Bruno Servente', cargo: 'Servente' },
+  ],
+  equipes: [
+    {
+      id: 5,
+      nome: 'Equipe A',
+      numero: '101',
+      ativa: true,
+      membros: [
+        { funcionario_id: 10, nome: 'Ana Motorista', cargo: 'Motorista Muqueiro', lider: true },
+        { funcionario_id: 11, nome: 'Bruno Servente', cargo: 'Servente', lider: false },
+      ],
+    },
+  ],
+};
+
+function definirSelect(select, valor) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+  setter.call(select, valor);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function digitarInput(input, valor) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  setter.call(input, valor);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 describe('FormularioNovaInspecao', () => {
   let container;
   let root;
@@ -82,5 +134,67 @@ describe('FormularioNovaInspecao', () => {
       .find((botao) => botao.textContent.includes('Inspeção B'));
     expect(novoGatilho).toBeTruthy();
     expect(novoGatilho.textContent).toContain('C/NC/N/A');
+  });
+
+  it('no Disco de Tacógrafo assina somente o motorista da equipe', async () => {
+    const onCriar = vi.fn().mockResolvedValue(undefined);
+    await act(async () => {
+      root.render(
+        <FormularioNovaInspecao
+          aberto
+          onFechar={() => {}}
+          onCriar={onCriar}
+          opcoes={OPCOES_TACOGRAFO}
+          usuarioAtual={{ id: 7, nome: 'Técnico' }}
+          gestor={false}
+        />,
+      );
+    });
+    await act(async () => {});
+
+    const selectEquipe = [...container.querySelectorAll('select')]
+      .find((select) => [...select.options].some((opcao) => opcao.textContent.includes('Equipe A')));
+    expect(selectEquipe).toBeTruthy();
+    await act(async () => definirSelect(selectEquipe, '5'));
+    await act(async () => {});
+
+    const titulo = [...container.querySelectorAll('p')]
+      .find((p) => p.textContent.includes('Assinante(s) do relatório'));
+    expect(titulo).toBeTruthy();
+    expect(titulo.parentElement.textContent).toContain('Ana Motorista');
+    expect(titulo.parentElement.textContent).toContain('Motorista Muqueiro');
+    expect(titulo.parentElement.textContent).not.toContain('Bruno Servente');
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+
+    const local = container.querySelector('input[placeholder^="Ex.: Concórdia"]');
+    await act(async () => digitarInput(local, 'Pátio da empresa'));
+    await act(async () => {
+      container.querySelector('form').dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
+    });
+    await act(async () => {});
+
+    expect(onCriar).toHaveBeenCalledTimes(1);
+    const dados = onCriar.mock.calls[0][0];
+    expect(dados.modelo.id).toBe(20);
+    expect(dados.assinantes).toEqual([
+      { funcionario_id: 10, nome: 'Ana Motorista', cargo: 'Motorista Muqueiro' },
+    ]);
+
+    // Em um modelo sem filtro, a equipe inteira volta a ser pré-selecionada.
+    const gatilho = [...container.querySelectorAll('button')]
+      .find((botao) => botao.textContent.includes('Disco de Tacógrafo'));
+    await act(async () => gatilho.click());
+    const dialogo = container.querySelector('[role="dialog"]');
+    expect(dialogo).toBeTruthy();
+    const botaoGeral = [...dialogo.querySelectorAll('button')]
+      .find((botao) => botao.textContent.includes('Inspeção Geral'));
+    await act(async () => botaoGeral.click());
+    await act(async () => {});
+
+    const checkboxes = [...container.querySelectorAll('input[type="checkbox"]')];
+    expect(checkboxes).toHaveLength(2);
+    expect(checkboxes.every((checkbox) => checkbox.checked)).toBe(true);
   });
 });

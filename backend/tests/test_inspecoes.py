@@ -417,6 +417,178 @@ def _seed_modelo_sim_nao(db_fake, **extras):
     )
 
 
+def _seed_modelo_tacografo(db_fake):
+    db_fake._dados["inspecao_modelos"].append(
+        {
+            "id": 3,
+            "atividade_id": 1,
+            "nome": "Inspeção de Segurança - Disco de Tacógrafo",
+            "ativo": True,
+            "descricao": "Checklist do SESMT para inspeção de segurança do disco de tacógrafo.",
+            "tipo_resposta": "sim_nao_na",
+            "tipo_servico": None,
+            "instrucoes": "Tacógrafo\n\n- O aparelho registra a velocidade.",
+            "orientacoes_pdf": "tacografo_disco",
+            "assinatura_cargo": "motorista",
+        }
+    )
+    db_fake._dados["inspecao_modelo_grupos"].append(
+        {"id": 3, "modelo_id": 3, "ordem": 1, "nome": "Tacógrafos"}
+    )
+    db_fake._dados["inspecao_modelo_itens"].append(
+        {
+            "id": 5,
+            "modelo_id": 3,
+            "grupo_id": 3,
+            "ordem": 1,
+            "classificacao": "1.1",
+            "pergunta": "O aparelho de Tacógrafo está com a aferição do INMETRO em dia;",
+            "exige_foto": False,
+            "ativo": True,
+        }
+    )
+
+
+def _seed_motorista_na_equipe(db_fake):
+    db_fake._dados["cargos"].append({"id": 3, "nome": "Motorista Muqueiro"})
+    db_fake._dados["funcionarios"].append(
+        {
+            "id": 12,
+            "nome": "Carlos Motorista",
+            "ativo": True,
+            "desligado": False,
+            "excluido": False,
+            "cargo_id": 3,
+        }
+    )
+    db_fake._dados["equipe_membros"].append(
+        {"id": 3, "equipe_id": 5, "funcionario_id": 12, "lider": False}
+    )
+
+
+def _assinantes_todos_da_equipe():
+    return [
+        {"funcionario_id": 10, "nome": "João Técnico", "cargo": "Eletricista"},
+        {"funcionario_id": 11, "nome": "Maria Técnica", "cargo": "Engenheira de Segurança"},
+        {"funcionario_id": 12, "nome": "Carlos Motorista", "cargo": "Motorista Muqueiro"},
+    ]
+
+
+def test_tacografo_assina_somente_motorista_da_equipe(inspecoes_campo_client, db_fake):
+    import pymupdf
+
+    _seed_base(db_fake)
+    _seed_modelo_tacografo(db_fake)
+    _seed_motorista_na_equipe(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(
+            modelo_id=3,
+            funcionario_id=None,
+            assinantes=_assinantes_todos_da_equipe(),
+        ),
+    )
+    assert resp.status_code == 201, resp.text
+    detalhe = resp.json()
+    assert detalhe["inspecao"]["assinatura_cargo"] == "motorista"
+    assert [
+        (a["nome"], a["cargo"]) for a in detalhe["assinantes"]
+    ] == [("Carlos Motorista", "Motorista Muqueiro")]
+
+    resp = inspecoes_campo_client.get(f"/api/inspecoes/{detalhe['inspecao']['id']}/pdf")
+    assert resp.status_code == 200, resp.text
+    doc = pymupdf.open(stream=resp.content, filetype="pdf")
+    try:
+        textos = [pagina.get_text() for pagina in doc]
+        indice = next(i for i, texto in enumerate(textos) if "ASSINATURAS" in texto)
+        pagina = textos[indice]
+        # A seção pode dividir a página com a capa/checklist; olha só o bloco
+        # de assinaturas a partir do título.
+        secao_assinaturas = pagina[pagina.find("ASSINATURAS"):]
+        assert "Carlos Motorista" in secao_assinaturas
+        assert "João Técnico" not in secao_assinaturas
+        assert "Maria Técnica" not in secao_assinaturas
+        assert "TÉCNICO DE SEGURANÇA DO TRABALHO" in secao_assinaturas
+        assert "RESPONSÁVEL EMPRESA" in secao_assinaturas
+    finally:
+        doc.close()
+
+
+def test_tacografo_sem_motorista_nao_assina_equipe_nem_usuario(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    _seed_modelo_tacografo(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(
+            modelo_id=3,
+            funcionario_id=10,
+            assinantes=_assinantes_todos_da_equipe()[:2],
+        ),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["assinantes"] == []
+
+
+def test_tacografo_inclui_funcionario_motorista_selecionado(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    _seed_modelo_tacografo(db_fake)
+    _seed_motorista_na_equipe(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(
+            modelo_id=3,
+            funcionario_id=12,
+            equipe_id=None,
+            assinantes=[],
+        ),
+    )
+    assert resp.status_code == 201, resp.text
+    assert [
+        (a["nome"], a["cargo"]) for a in resp.json()["assinantes"]
+    ] == [("Carlos Motorista", "Motorista Muqueiro")]
+
+
+def test_tacografo_sincronizacao_filtra_assinantes_de_app_antigo(
+    inspecoes_campo_client, db_fake
+):
+    _seed_base(db_fake)
+    _seed_modelo_tacografo(db_fake)
+    _seed_motorista_na_equipe(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/sincronizar",
+        json={
+            "operacoes": [
+                {
+                    "id_local": "insp-tacografo-1",
+                    "tipo": "criar_inspecao",
+                    "payload": _payload_inspecao(
+                        modelo_id=3,
+                        funcionario_id=None,
+                        assinantes=_assinantes_todos_da_equipe(),
+                    ),
+                }
+            ],
+            "dispositivo": "tablet-1",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    resultado = resp.json()["resultados"][0]
+    assert resultado["ok"] is True, resultado
+    assert [
+        a["nome"] for a in db_fake._dados["inspecao_assinantes"]
+    ] == ["Carlos Motorista"]
+
+
+def test_modelo_sem_filtro_continua_assinando_todos_da_equipe(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    resp = inspecoes_campo_client.post("/api/inspecoes/", json=_payload_inspecao())
+    assert resp.status_code == 201, resp.text
+    assert [a["nome"] for a in resp.json()["assinantes"]] == [
+        "João Técnico",
+        "Maria Técnica",
+    ]
+
+
 def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(
     inspecoes_campo_client, db_fake
 ):

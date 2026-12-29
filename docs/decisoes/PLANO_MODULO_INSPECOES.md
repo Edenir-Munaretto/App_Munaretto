@@ -23,7 +23,9 @@
   contagem do Painel da Obra).
 - **Inspetor** é pré-preenchido com o usuário logado; o gestor pode alterar.
 - **Assinaturas** usam funcionários do cadastro (a equipe selecionada
-  pré-seleciona os membros).
+  pré-seleciona os membros). Exceção: no modelo **“Inspeção de Segurança -
+  Disco de Tacógrafo”** (`assinatura_cargo = 'motorista'`) a tabela de pessoas
+  presentes assina somente o membro/funcionário cujo cargo contém “motorista”.
 - **PDF gerado no servidor** (`fpdf2`), com capa, tabela do checklist,
   observações gerais, fotos, assinaturas (Técnico de Segurança do Trabalho,
   Responsável Empresa e pessoas presentes) e, quando o modelo tiver,
@@ -36,11 +38,11 @@
 ## Banco (schema.sql)
 
 - `inspecao_atividades`, `inspecao_modelos` (`tipo_resposta`, `tipo_servico`,
-  `instrucoes`, `orientacoes_pdf`), `inspecao_modelo_grupos`,
+  `instrucoes`, `orientacoes_pdf`, `assinatura_cargo`), `inspecao_modelo_grupos`,
   `inspecao_modelo_itens`;
 - `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`/`instrucoes`/
-  `orientacoes_pdf`), `inspecao_itens`, `inspecao_respostas` (aceita C/NC/NA e
-  Sim/Não/N/A), `inspecao_fotos`, `inspecao_assinantes`;
+  `orientacoes_pdf`/`assinatura_cargo`), `inspecao_itens`, `inspecao_respostas`
+  (aceita C/NC/NA e Sim/Não/N/A), `inspecao_fotos`, `inspecao_assinantes`;
 - `inspecao_sync_ops` (idempotência por `dispositivo + id_local`).
 
 Rode o `backend/schema.sql` no Supabase antes do deploy do backend novo. A
