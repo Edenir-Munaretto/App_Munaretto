@@ -24,6 +24,7 @@ import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
 import ContasPagarRelatorios from '../components/ContasPagarRelatorios';
 import FornecedorAutocomplete from '../components/FornecedorAutocomplete';
+import ModalManutencao from '../components/manutencao/ModalManutencao';
 import { baixarArquivoAutenticado } from '../utils/abrirPdf';
 import {
   FORMAS_PAGAMENTO,
@@ -42,6 +43,7 @@ import {
 import { nomeArquivoRelatorio } from '../utils/contasPagarRelatorios';
 
 const LIMITE_PAGINA = 50;
+const CATEGORIAS_MANUTENCAO = new Set(['MECANICA', 'COMBUSTIVEL', 'BORRACHARIA']);
 
 const FILTROS_INICIAIS = {
   status: 'Em aberto',
@@ -293,8 +295,9 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
         showToast(erroDaResposta(corpo, 'Erro ao salvar título.'), 'error');
         return;
       }
-      showToast(existente?.id ? 'Título atualizado com sucesso.' : `Título ${corpo.codigo} criado com sucesso.`);
-      onSalvo?.();
+      const criado = !existente?.id;
+      showToast(criado ? `Título ${corpo.codigo} criado com sucesso.` : 'Título atualizado com sucesso.');
+      onSalvo?.(corpo, { criado });
       onFechar?.();
     } catch {
       showToast('Erro de conexão ao salvar título.', 'error');
@@ -1062,9 +1065,43 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
   );
 }
 
-function ModalCancelamento({ dados, onFechar, onConfirmado, showToast }) {
+function ModalCancelamento({ dados, podeManutencao = false, onFechar, onConfirmado, showToast }) {
   const [motivo, setMotivo] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [vinculadas, setVinculadas] = useState([]);
+  const [carregandoVinculadas, setCarregandoVinculadas] = useState(false);
+  const [erroVinculadas, setErroVinculadas] = useState('');
+  const [excluirManutencoes, setExcluirManutencoes] = useState(true);
+
+  useEffect(() => {
+    const id = dados?.titulo?.id;
+    if (!podeManutencao || !id) {
+      setVinculadas([]);
+      setCarregandoVinculadas(false);
+      setErroVinculadas('');
+      return undefined;
+    }
+    let ativo = true;
+    setCarregandoVinculadas(true);
+    setErroVinculadas('');
+    apiFetch(`${API_URL}/manutencao/manutencoes?conta_pagar_id=${id}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error('falha');
+        const lista = await res.json();
+        if (ativo) setVinculadas(Array.isArray(lista) ? lista : []);
+      })
+      .catch(() => {
+        if (ativo) {
+          setVinculadas([]);
+          setErroVinculadas('Não foi possível verificar as manutenções vinculadas.');
+        }
+      })
+      .finally(() => {
+        if (ativo) setCarregandoVinculadas(false);
+      });
+    return () => { ativo = false; };
+  }, [dados?.titulo?.id, podeManutencao]);
+
   const confirmar = async () => {
     if (!motivo.trim()) {
       showToast('Informe o motivo do cancelamento.', 'error');
@@ -1072,17 +1109,23 @@ function ModalCancelamento({ dados, onFechar, onConfirmado, showToast }) {
     }
     try {
       setSubmitting(true);
+      const payload = { motivo: motivo.trim(), excluir_manutencoes: podeManutencao && excluirManutencoes };
       const res = await apiFetch(`${API_URL}/contas-pagar/${dados.titulo.id}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ motivo: motivo.trim() }),
+        body: JSON.stringify(payload),
       });
       const corpo = await res.json().catch(() => null);
       if (!res.ok) {
         showToast(erroDaResposta(corpo, 'Erro ao cancelar título.'), 'error');
         return;
       }
-      showToast('Título cancelado. O histórico foi preservado.');
+      const excluidas = Number(corpo?.manutencoes_excluidas) || 0;
+      showToast(
+        excluidas > 0
+          ? `Título cancelado e ${excluidas} manutenção(ões) vinculada(s) excluída(s).`
+          : 'Título cancelado. O histórico foi preservado.',
+      );
       onConfirmado?.();
       onFechar?.();
     } catch {
@@ -1091,11 +1134,49 @@ function ModalCancelamento({ dados, onFechar, onConfirmado, showToast }) {
       setSubmitting(false);
     }
   };
+  const mostrarOpcaoExcluir = podeManutencao && (vinculadas.length > 0 || Boolean(erroVinculadas));
   return (
     <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center z-[75] p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-100 p-5 space-y-4">
         <h3 className="font-bold text-slate-800">Cancelar título {dados.titulo.codigo}?</h3>
         <p className="text-xs text-slate-500">O título sai dos totais, mas permanece no histórico.</p>
+        {podeManutencao && carregandoVinculadas && (
+          <p className="text-xs font-semibold text-slate-400">Verificando manutenções vinculadas...</p>
+        )}
+        {mostrarOpcaoExcluir && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 space-y-2 text-xs text-amber-900">
+            {vinculadas.length > 0 ? (
+              <>
+                <p className="font-bold">
+                  Este título gerou {vinculadas.length} manutenção(ões) na frota:
+                </p>
+                <div className="max-h-28 overflow-y-auto space-y-1 text-[11px]">
+                  {vinculadas.map((v) => (
+                    <p key={v.id}>
+                      • {v.tipo} — {v.veiculo_modelo || `Veículo #${v.veiculo_id}`}
+                      {v.veiculo_placa ? ` (${v.veiculo_placa})` : ''} — {formatarData(v.data_servico)}
+                    </p>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="font-semibold">{erroVinculadas}</p>
+            )}
+            <label className="flex items-start gap-2 font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={excluirManutencoes}
+                onChange={(e) => setExcluirManutencoes(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-amber-600"
+              />
+              <span>
+                {vinculadas.length > 0
+                  ? 'Excluir também a(s) manutenção(ões) vinculada(s)'
+                  : 'Excluir também eventuais manutenções vinculadas'}
+              </span>
+            </label>
+          </div>
+        )}
         <textarea
           rows={3}
           value={motivo}
@@ -1110,7 +1191,7 @@ function ModalCancelamento({ dados, onFechar, onConfirmado, showToast }) {
           <button
             type="button"
             onClick={confirmar}
-            disabled={submitting}
+            disabled={submitting || carregandoVinculadas}
             className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer disabled:opacity-50"
           >
             {submitting ? 'Cancelando...' : 'Confirmar cancelamento'}
@@ -1563,7 +1644,8 @@ function ModalRecorrencia({ template, fornecedores, categorias = [], onFechar, o
   );
 }
 
-function ContasPagar({ contaInicialId, onContaInicialTratada }) {
+function ContasPagar({ contaInicialId, onContaInicialTratada, usuarioAtual }) {
+  const podeManutencao = (usuarioAtual?.permissoes || []).includes('manutencao');
   const [aba, setAba] = useState('titulos');
   const [toast, setToast] = useState(null);
   const [fornecedores, setFornecedores] = useState([]);
@@ -1581,6 +1663,11 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
   const [modalBaixa, setModalBaixa] = useState(null);
   const [modalMassa, setModalMassa] = useState(null);
   const [cancelando, setCancelando] = useState(null);
+  const [confirmarManutencao, setConfirmarManutencao] = useState(null);
+  const [manutencaoTitulo, setManutencaoTitulo] = useState(null);
+  const [veiculosManutencao, setVeiculosManutencao] = useState([]);
+  const [carregandoVeiculosManutencao, setCarregandoVeiculosManutencao] = useState(false);
+  const [erroVeiculosManutencao, setErroVeiculosManutencao] = useState('');
   const [estornando, setEstornando] = useState(null);
   const [estornandoLoading, setEstornandoLoading] = useState(false);
   const [importPreview, setImportPreview] = useState(null);
@@ -1662,6 +1749,49 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
   const recarregarTudo = useCallback(async () => {
     await Promise.all([fetchTitulos(), fetchResumo(), fetchCategorias()]);
   }, [fetchTitulos, fetchResumo, fetchCategorias]);
+
+  const abrirManutencaoDoTitulo = useCallback(async (titulo) => {
+    if (!titulo?.id) return;
+    const dataEmissao = titulo.data_emissao ? String(titulo.data_emissao).slice(0, 10) : '';
+    const referencia = [
+      titulo.numero_nf ? `NF ${titulo.numero_nf}` : null,
+      titulo.codigo ? `Título ${titulo.codigo}` : null,
+    ].filter(Boolean).join(' · ');
+    setManutencaoTitulo({
+      titulo,
+      valoresIniciais: {
+        oficina: titulo.fornecedor_nome || '',
+        data_servico: dataEmissao || hojeISO(),
+        valor: valorLiquidoTitulo(titulo.valor_total, titulo.desconto),
+        descricao: titulo.descricao || '',
+        observacao: referencia,
+      },
+    });
+    setVeiculosManutencao([]);
+    setErroVeiculosManutencao('');
+    setCarregandoVeiculosManutencao(true);
+    try {
+      const res = await apiFetch(`${API_URL}/manutencao/veiculos`, { retry: 1 });
+      if (res.ok) {
+        setVeiculosManutencao(await res.json());
+      } else {
+        setErroVeiculosManutencao(
+          erroDaResposta(await res.json().catch(() => null), 'Erro ao carregar os veículos.'),
+        );
+      }
+    } catch {
+      setErroVeiculosManutencao('Erro de conexão ao carregar os veículos.');
+    } finally {
+      setCarregandoVeiculosManutencao(false);
+    }
+  }, []);
+
+  const handleTituloSalvo = useCallback((corpo, info = {}) => {
+    recarregarTudo();
+    if (!info?.criado || !corpo?.id || !podeManutencao) return;
+    if (!CATEGORIAS_MANUTENCAO.has(corpo.categoria)) return;
+    setConfirmarManutencao(corpo);
+  }, [recarregarTudo, podeManutencao]);
 
   useEffect(() => {
     if (!contaInicialId || contaTratadaRef.current === contaInicialId) return;
@@ -2163,7 +2293,7 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
           fornecedores={fornecedores}
           categorias={categorias}
           onFechar={() => setModalTitulo(null)}
-          onSalvo={recarregarTudo}
+          onSalvo={handleTituloSalvo}
           showToast={showToast}
           onFornecedorCriado={fetchFornecedores}
         />
@@ -2192,8 +2322,40 @@ function ContasPagar({ contaInicialId, onContaInicialTratada }) {
       {cancelando && (
         <ModalCancelamento
           dados={cancelando}
+          podeManutencao={podeManutencao}
           onFechar={() => setCancelando(null)}
           onConfirmado={recarregarTudo}
+          showToast={showToast}
+        />
+      )}
+
+      <ModalConfirmacao
+        aberto={Boolean(confirmarManutencao)}
+        titulo="Lançar em Manutenções?"
+        mensagem={confirmarManutencao
+          ? `O título ${confirmarManutencao.codigo || ''} foi salvo. Deseja lançar também uma manutenção de frota para esta despesa?`
+          : ''}
+        confirmarTexto="Sim, lançar manutenção"
+        cancelarTexto="Agora não"
+        perigo={false}
+        onConfirmar={() => {
+          const titulo = confirmarManutencao;
+          setConfirmarManutencao(null);
+          abrirManutencaoDoTitulo(titulo);
+        }}
+        onCancelar={() => setConfirmarManutencao(null)}
+      />
+
+      {manutencaoTitulo && (
+        <ModalManutencao
+          key={`manut-${manutencaoTitulo.titulo.id}`}
+          veiculos={veiculosManutencao}
+          veiculosCarregando={carregandoVeiculosManutencao}
+          veiculosErro={erroVeiculosManutencao}
+          valoresIniciais={manutencaoTitulo.valoresIniciais}
+          contaPagarId={manutencaoTitulo.titulo.id}
+          onFechar={() => setManutencaoTitulo(null)}
+          onSalvo={() => setManutencaoTitulo(null)}
           showToast={showToast}
         />
       )}

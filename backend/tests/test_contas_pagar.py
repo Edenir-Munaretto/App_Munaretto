@@ -30,6 +30,7 @@ def _criar_titulo(
     numero_nf="1234",
     valor_total=1000.0,
     desconto=0.0,
+    categoria="MATERIAL OBRAS",
     vencimentos=None,
     valores=None,
     parcelas=None,
@@ -48,7 +49,7 @@ def _criar_titulo(
         "numero_nf": numero_nf,
         "data_emissao": hoje.isoformat(),
         "descricao": "Título de teste",
-        "categoria": "MATERIAL OBRAS",
+        "categoria": categoria,
         "valor_total": valor_total,
         "desconto": desconto,
         "data_vencimento": parcelas[0]["data_vencimento"],
@@ -879,3 +880,94 @@ def test_importacao_valida_categoria_fixa(contas_pagar_client, db_fake):
     assert "Categoria inválida" in corpo["erros"][0]["mensagem"]
     assert db_fake._dados["contas_pagar"][0]["categoria"] == "MATERIAL CONSTRUÇÃO"
     assert db_fake._dados["contas_pagar"][0]["fornecedor_nome"] == "Fornecedor Cat Valida"
+
+
+def test_cancelar_titulo_exclui_manutencoes_vinculadas_com_permissao(contas_pagar_manutencao_client):
+    client = contas_pagar_manutencao_client
+    fornecedor = _criar_fornecedor(client, nome="Oficina Mecânica", cnpj="98.765.432/0001-10")
+    titulo = _criar_titulo(client, fornecedor["id"], categoria="MECANICA", valor_total=500.0, desconto=50.0)
+    assert titulo["categoria"] == "MECANICA"
+
+    resp = client.post("/api/manutencao/veiculos", json={"modelo": "VW Delivery", "placa": "MEC-1001"})
+    assert resp.status_code == 201, resp.text
+    veiculo_id = resp.json()["id"]
+
+    resp = client.post(
+        "/api/manutencao/manutencoes",
+        json={
+            "veiculo_id": veiculo_id,
+            "tipo": "Manutenção",
+            "descricao": "Troca de embreagem",
+            "data_servico": _hoje().isoformat(),
+            "oficina": "Oficina Mecânica",
+            "valor": 450.0,
+            "conta_pagar_id": titulo["id"],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+    vinculadas = client.get("/api/manutencao/manutencoes", params={"conta_pagar_id": titulo["id"]})
+    assert vinculadas.status_code == 200
+    assert len(vinculadas.json()) == 1
+    assert vinculadas.json()[0]["veiculo_placa"] == "MEC1001"
+
+    resp = client.request(
+        "DELETE",
+        f"/api/contas-pagar/{titulo['id']}",
+        json={"motivo": "Título lançado incorretamente", "excluir_manutencoes": True},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["manutencoes_excluidas"] == 1
+
+    vinculadas = client.get("/api/manutencao/manutencoes", params={"conta_pagar_id": titulo["id"]})
+    assert vinculadas.status_code == 200
+    assert vinculadas.json() == []
+
+    # O lançamento correto seguinte pode gerar nova manutenção sem duplicar a antiga.
+    resp = client.post(
+        "/api/manutencao/manutencoes",
+        json={
+            "veiculo_id": veiculo_id,
+            "tipo": "Manutenção",
+            "descricao": "Troca de embreagem (corrigido)",
+            "data_servico": _hoje().isoformat(),
+            "valor": 450.0,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    todas = client.get(f"/api/manutencao/veiculos/{veiculo_id}/manutencoes").json()
+    assert len(todas) == 1
+
+
+def test_cancelar_titulo_sem_permissao_nao_exclui_manutencao(contas_pagar_client, db_fake):
+    client = contas_pagar_client
+    fornecedor = _criar_fornecedor(client, nome="Borracharia", cnpj="11.222.333/0001-44")
+    titulo = _criar_titulo(client, fornecedor["id"], categoria="BORRACHARIA", valor_total=300.0)
+    db_fake._dados["manutencoes"].append(
+        {
+            "id": 1,
+            "veiculo_id": 1,
+            "tipo": "Troca de pneus",
+            "data_servico": _hoje().isoformat(),
+            "valor": 300.0,
+            "conta_pagar_id": titulo["id"],
+        }
+    )
+
+    resp = client.request(
+        "DELETE",
+        f"/api/contas-pagar/{titulo['id']}",
+        json={"motivo": "Título errado", "excluir_manutencoes": True},
+    )
+    assert resp.status_code == 403
+    assert db_fake._dados["contas_pagar"][0]["ativo"] is True
+    assert len(db_fake._dados["manutencoes"]) == 1
+
+    resp = client.request(
+        "DELETE",
+        f"/api/contas-pagar/{titulo['id']}",
+        json={"motivo": "Título errado"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["manutencoes_excluidas"] == 0
+    assert len(db_fake._dados["manutencoes"]) == 1

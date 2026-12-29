@@ -10,30 +10,7 @@ import ErroCarregamento from '../components/ErroCarregamento';
 import PaginacaoControle from '../components/PaginacaoControle';
 import { useFetchState } from '../hooks/useFetchState';
 import { usePaginacao } from '../hooks/usePaginacao';
-
-const TIPOS_MANUTENCAO = [
-  'Manutenção',
-  'Revisão',
-  'Troca de pneus',
-  'Troca de óleo',
-  'Alinhamento e balanceamento',
-  'Freios',
-  'Elétrica',
-  'Suspensão',
-  'Motor',
-  'Funilaria e pintura',
-  'Outro',
-];
-
-const MANUTENCAO_INICIAL = {
-  tipo: '',
-  descricao: '',
-  data_servico: '',
-  oficina: '',
-  valor: '',
-  km_odometro: '',
-  observacao: '',
-};
+import ModalManutencao from '../components/manutencao/ModalManutencao';
 
 const EQUIPAMENTO_INICIAL = {
   equipamento: '',
@@ -70,10 +47,7 @@ function Manutencao() {
   // Manutenções
   const [manutencoes, setManutencoes] = useState([]);
   const manutLista = useFetchState();
-  const [showManutModal, setShowManutModal] = useState(false);
-  const [manutEditingId, setManutEditingId] = useState(null);
-  const [manutForm, setManutForm] = useState(MANUTENCAO_INICIAL);
-  const [submittingManut, setSubmittingManut] = useState(false);
+  const [manutModal, setManutModal] = useState(null);
 
   // Filtro por período (relatório de manutenções)
   const [dataInicio, setDataInicio] = useState('');
@@ -311,61 +285,11 @@ function Manutencao() {
   // Manutenções
   // ---------------------------------------------------------------------------
   const openAddManut = () => {
-    setManutEditingId(null);
-    setManutForm({ ...MANUTENCAO_INICIAL });
-    setShowManutModal(true);
+    setManutModal({ key: `nova-${Date.now()}`, registro: null });
   };
 
   const openEditManut = (m) => {
-    setManutEditingId(m.id);
-    setManutForm({
-      tipo: m.tipo,
-      descricao: m.descricao || '',
-      data_servico: m.data_servico || '',
-      oficina: m.oficina || '',
-      valor: m.valor != null ? m.valor : '',
-      km_odometro: m.km_odometro != null ? m.km_odometro : '',
-      observacao: m.observacao || '',
-    });
-    setShowManutModal(true);
-  };
-
-  const handleSubmitManut = async (e) => {
-    e.preventDefault();
-    if (!manutForm.tipo.trim() || !manutForm.data_servico) {
-      showToast('Tipo de serviço e data são obrigatórios.', 'error');
-      return;
-    }
-    setSubmittingManut(true);
-    try {
-      const payload = {
-        veiculo_id: veiculoSelecionado.id,
-        tipo: manutForm.tipo.trim(),
-        descricao: manutForm.descricao || null,
-        data_servico: manutForm.data_servico,
-        oficina: manutForm.oficina || null,
-        valor: manutForm.valor === '' ? 0 : Number(manutForm.valor),
-        km_odometro: manutForm.km_odometro === '' ? null : Number(manutForm.km_odometro),
-        observacao: manutForm.observacao || null,
-      };
-      const method = manutEditingId ? 'PUT' : 'POST';
-      const url = manutEditingId
-        ? `${API_URL}/manutencao/manutencoes/${manutEditingId}`
-        : `${API_URL}/manutencao/manutencoes`;
-      const res = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (res.ok) {
-        setShowManutModal(false);
-        showToast(manutEditingId ? 'Manutenção atualizada!' : 'Manutenção registrada!');
-        fetchManutencoes(veiculoSelecionado.id);
-      } else {
-        showToast(erroDaResposta(await res.json().catch(() => null), 'Erro ao salvar manutenção.'), 'error');
-      }
-    } catch (err) {
-      console.error(err);
-      showToast('Erro de conexão ao salvar manutenção.', 'error');
-    } finally {
-      setSubmittingManut(false);
-    }
+    setManutModal({ key: `edit-${m.id}-${Date.now()}`, registro: m });
   };
 
   // ---------------------------------------------------------------------------
@@ -1427,137 +1351,18 @@ function Manutencao() {
       )}
 
       {/* ============================= MODAL MANUTENÇÃO ============================= */}
-      {showManutModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div className="bg-slate-900 text-white px-3 py-3 md:px-6 md:py-4 flex items-center justify-between">
-              <h3 className="font-bold text-lg">
-                {manutEditingId ? 'Editar Manutenção' : 'Nova Manutenção'}
-              </h3>
-              <button
-                onClick={() => setShowManutModal(false)}
-                className="text-slate-400 hover:text-white text-xl font-bold cursor-pointer"
-              >
-                &times;
-              </button>
-            </div>
-            <form onSubmit={handleSubmitManut} className="p-6 space-y-6">
-              <div className="space-y-4">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  {veiculoSelecionado.modelo} — {veiculoSelecionado.placa}
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Tipo de serviço *</label>
-                    <input
-                      type="text"
-                      list="sugestoes-manutencao"
-                      name="tipo"
-                      value={manutForm.tipo}
-                      onChange={(e) => setManutForm(p => ({ ...p, tipo: e.target.value }))}
-                      placeholder="Ex.: Troca de pneus"
-                      className={inputCls}
-                    />
-                    <datalist id="sugestoes-manutencao">
-                      {TIPOS_MANUTENCAO.map((t) => <option key={t} value={t} />)}
-                    </datalist>
-                  </div>
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Data do serviço *</label>
-                    <input
-                      type="date"
-                      name="data_servico"
-                      value={manutForm.data_servico}
-                      onChange={(e) => setManutForm(p => ({ ...p, data_servico: e.target.value }))}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Oficina</label>
-                    <input
-                      type="text"
-                      name="oficina"
-                      value={manutForm.oficina}
-                      onChange={(e) => setManutForm(p => ({ ...p, oficina: e.target.value }))}
-                      placeholder="Nome da oficina"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Valor (R$)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      name="valor"
-                      value={manutForm.valor}
-                      onChange={(e) => setManutForm(p => ({ ...p, valor: e.target.value }))}
-                      placeholder="0,00"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Km do odômetro</label>
-                    <input
-                      type="number"
-                      min="0"
-                      name="km_odometro"
-                      value={manutForm.km_odometro}
-                      onChange={(e) => setManutForm(p => ({ ...p, km_odometro: e.target.value }))}
-                      placeholder="Ex.: 45000"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="col-span-1">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">O que foi feito</label>
-                    <input
-                      type="text"
-                      name="descricao"
-                      value={manutForm.descricao}
-                      onChange={(e) => setManutForm(p => ({ ...p, descricao: e.target.value }))}
-                      placeholder="Descrição do serviço"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="col-span-1 md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Observação</label>
-                    <textarea
-                      name="observacao"
-                      value={manutForm.observacao}
-                      onChange={(e) => setManutForm(p => ({ ...p, observacao: e.target.value }))}
-                      placeholder="Informações adicionais..."
-                      rows={2}
-                      className={inputCls}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-3 justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowManutModal(false)}
-                  className="px-4 py-2 min-h-11 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingManut}
-                  className="px-4 py-2 min-h-11 flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-all cursor-pointer disabled:opacity-50"
-                >
-                  {submittingManut ? (
-                    <>
-                      <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Salvando...
-                    </>
-                  ) : (
-                    manutEditingId ? 'Salvar Alterações' : 'Registrar Manutenção'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {manutModal && (
+        <ModalManutencao
+          key={manutModal.key}
+          manutencao={manutModal.registro}
+          veiculoFixo={veiculoSelecionado}
+          onFechar={() => setManutModal(null)}
+          onSalvo={() => {
+            setManutModal(null);
+            if (veiculoSelecionado) fetchManutencoes(veiculoSelecionado.id);
+          }}
+          showToast={showToast}
+        />
       )}
 
       {/* ============================= MODAL EQUIPAMENTO ============================= */}

@@ -65,11 +65,17 @@ class ManutencaoCreate(BaseModel):
     valor: float | None = 0.0
     km_odometro: int | None = None
     observacao: str | None = None
+    conta_pagar_id: int | None = Field(
+        None,
+        description="Título de Contas a Pagar que originou este registro (apenas rastreabilidade).",
+    )
 
 
 class ManutencaoResponse(ManutencaoCreate):
     id: int
     created_at: str | None = None
+    veiculo_modelo: str | None = None
+    veiculo_placa: str | None = None
 
 
 class EquipamentoCreate(BaseModel):
@@ -122,6 +128,20 @@ def _normalizar_placa(placa: str) -> str:
 def _veiculo_existe(db, veiculo_id: int) -> bool:
     resp = db.table("veiculos").select("id").eq("id", veiculo_id).eq("ativo", True).execute()
     return bool(resp.data)
+
+
+def _conta_pagar_existe(db, conta_pagar_id: int) -> bool:
+    """Título de Contas a Pagar existente e ainda não cancelado."""
+    resp = (
+        db.table("contas_pagar")
+        .select("id, ativo")
+        .eq("id", conta_pagar_id)
+        .limit(1)
+        .execute()
+    )
+    if not resp.data:
+        return False
+    return resp.data[0].get("ativo", True) is not False
 
 
 def _placa_duplicada(db, placa: str, ignorar_id: int | None = None) -> bool:
@@ -324,12 +344,58 @@ def listar_manutencoes(veiculo_id: int, db=Depends(get_supabase)):
         raise HTTPException(status_code=500, detail="Erro ao listar manutenções") from None
 
 
+@router.get("/manutencoes", response_model=list[ManutencaoResponse])
+def listar_manutencoes_vinculadas(
+    conta_pagar_id: int = Query(..., description="ID do título de Contas a Pagar"),
+    db=Depends(get_supabase),
+):
+    """Lista as manutenções vinculadas a um título de Contas a Pagar."""
+    try:
+        dados = (
+            db.table("manutencoes")
+            .select("*")
+            .eq("conta_pagar_id", conta_pagar_id)
+            .execute()
+            .data
+            or []
+        )
+        dados.sort(key=lambda m: str(m.get("data_servico", "")), reverse=True)
+        veiculo_ids = sorted({m.get("veiculo_id") for m in dados if m.get("veiculo_id") is not None})
+        veiculos: dict[int, dict] = {}
+        if veiculo_ids:
+            for v in (
+                db.table("veiculos")
+                .select("id, modelo, placa")
+                .in_("id", veiculo_ids)
+                .execute()
+                .data
+                or []
+            ):
+                veiculos[v["id"]] = v
+        resultado = []
+        for m in dados:
+            veiculo = veiculos.get(m.get("veiculo_id")) or {}
+            resultado.append(
+                {
+                    **m,
+                    "veiculo_modelo": veiculo.get("modelo"),
+                    "veiculo_placa": veiculo.get("placa"),
+                }
+            )
+        return resultado
+    except Exception:
+        logger.exception("Erro ao listar manutenções vinculadas")
+        raise HTTPException(status_code=500, detail="Erro ao listar manutenções vinculadas") from None
+
+
 @router.post("/manutencoes", response_model=ManutencaoResponse, status_code=201)
 def cadastrar_manutencao(manut: ManutencaoCreate, db=Depends(get_supabase)):
     """Registra uma manutenção em um veículo."""
     try:
         if not _veiculo_existe(db, manut.veiculo_id):
             raise HTTPException(status_code=404, detail="Veículo não encontrado")
+        if manut.conta_pagar_id is not None and not _conta_pagar_existe(db, manut.conta_pagar_id):
+            raise HTTPException(status_code=404, detail="Título de contas a pagar não encontrado.")
         data = manut.model_dump()
         resp = db.table("manutencoes").insert(data).execute()
         if not resp.data:
@@ -351,8 +417,16 @@ def atualizar_manutencao(registro_id: int, manut: ManutencaoCreate, db=Depends(g
             raise HTTPException(status_code=404, detail="Manutenção não encontrada")
         if not _veiculo_existe(db, manut.veiculo_id):
             raise HTTPException(status_code=404, detail="Veículo não encontrado")
+        if (
+            "conta_pagar_id" in manut.model_fields_set
+            and manut.conta_pagar_id is not None
+            and not _conta_pagar_existe(db, manut.conta_pagar_id)
+        ):
+            raise HTTPException(status_code=404, detail="Título de contas a pagar não encontrado.")
 
-        data = manut.model_dump()
+        # exclude_unset preserva o vínculo com Contas a Pagar quando o campo
+        # não é enviado (ex.: edição feita pela tela de Manutenção).
+        data = manut.model_dump(exclude_unset=True)
         resp = db.table("manutencoes").update(data).eq("id", registro_id).execute()
         if not resp.data:
             raise HTTPException(status_code=500, detail="Falha ao atualizar manutenção.")

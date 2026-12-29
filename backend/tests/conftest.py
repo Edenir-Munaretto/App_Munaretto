@@ -350,3 +350,17 @@ def contas_pagar_client(client, db_fake):
         "senhaContasPagar123",
         ["contas_pagar"],
     )
+
+
+@pytest.fixture
+def contas_pagar_manutencao_client(client, db_fake):
+    """Usuário com permissões de Contas a Pagar e Manutenção."""
+    return _criar_e_logar(
+        client,
+        db_fake,
+        99,
+        "Financeiro Frota",
+        "contas.frota@munaretto.com",
+        "senhaContasFrota123",
+        ["contas_pagar", "manutencao"],
+    )

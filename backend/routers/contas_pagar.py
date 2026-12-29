@@ -208,6 +208,7 @@ class ContaUpdate(BaseModel):
 
 class CancelamentoPayload(BaseModel):
     motivo: str | None = None
+    excluir_manutencoes: bool = False
 
 
 class BaixaCreate(BaseModel):
@@ -2132,6 +2133,22 @@ def cancelar_conta_pagar(
         motivo_final = _limpar(payload.motivo if payload else motivo)
         if not motivo_final:
             raise HTTPException(status_code=400, detail="Informe o motivo do cancelamento.")
+        excluir_manutencoes = bool(payload and payload.excluir_manutencoes)
+        if excluir_manutencoes and "manutencao" not in (usuario.permissoes or []):
+            raise HTTPException(
+                status_code=403,
+                detail="Sem permissão para excluir manutenções vinculadas.",
+            )
+        vinculadas = []
+        if excluir_manutencoes:
+            vinculadas = (
+                db.table("manutencoes")
+                .select("id")
+                .eq("conta_pagar_id", conta_id)
+                .execute()
+                .data
+                or []
+            )
         agora = _agora_iso()
         atualizacao = {
             "ativo": False,
@@ -2142,14 +2159,23 @@ def cancelar_conta_pagar(
             "updated_at": agora,
         }
         db.table("contas_pagar").update(atualizacao).eq("id", conta_id).execute()
-        _historiar(
-            db,
-            conta_id,
-            "cancelamento",
-            f"Título cancelado. Motivo: {motivo_final}",
-            usuario.email,
-        )
-        return {"success": True, "message": "Título cancelado com sucesso.", "id": conta_id}
+        manutencoes_excluidas = 0
+        if excluir_manutencoes and vinculadas:
+            db.table("manutencoes").delete().eq("conta_pagar_id", conta_id).execute()
+            manutencoes_excluidas = len(vinculadas)
+        detalhe = f"Título cancelado. Motivo: {motivo_final}"
+        if manutencoes_excluidas:
+            detalhe += f" Manutenção(ões) vinculada(s) excluída(s): {manutencoes_excluidas}."
+        _historiar(db, conta_id, "cancelamento", detalhe, usuario.email)
+        mensagem = "Título cancelado com sucesso."
+        if manutencoes_excluidas:
+            mensagem = f"Título cancelado e {manutencoes_excluidas} manutenção(ões) vinculada(s) excluída(s)."
+        return {
+            "success": True,
+            "message": mensagem,
+            "id": conta_id,
+            "manutencoes_excluidas": manutencoes_excluidas,
+        }
     except HTTPException:
         raise
     except Exception:

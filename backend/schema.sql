@@ -341,6 +341,7 @@ CREATE TABLE IF NOT EXISTS manutencoes (
     valor NUMERIC(12, 2) DEFAULT 0.00,
     km_odometro INTEGER,
     observacao TEXT,
+    conta_pagar_id INTEGER, -- vínculo opcional com contas_pagar (rastreabilidade)
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -2265,6 +2266,22 @@ ALTER TABLE comprovantes ADD COLUMN IF NOT EXISTS conta_pagar_baixa_id INTEGER
 
 CREATE INDEX IF NOT EXISTS idx_comprovantes_conta_pagar ON comprovantes (conta_pagar_id);
 CREATE INDEX IF NOT EXISTS idx_comprovantes_conta_pagar_baixa ON comprovantes (conta_pagar_baixa_id);
+
+-- Vínculo opcional (rastreabilidade) entre manutenções da frota e títulos de
+-- Contas a Pagar. O financeiro permanece somente em Contas a Pagar.
+ALTER TABLE manutencoes ADD COLUMN IF NOT EXISTS conta_pagar_id INTEGER;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'manutencoes_conta_pagar_id_fkey'
+    ) THEN
+        ALTER TABLE manutencoes
+            ADD CONSTRAINT manutencoes_conta_pagar_id_fkey
+            FOREIGN KEY (conta_pagar_id) REFERENCES contas_pagar(id) ON DELETE SET NULL;
+    END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS idx_manutencao_conta_pagar ON manutencoes (conta_pagar_id);
 
 DROP TRIGGER IF EXISTS trg_update_fornecedores_updated_at ON fornecedores;
 CREATE TRIGGER trg_update_fornecedores_updated_at
