@@ -903,61 +903,68 @@ function Manutencao() {
                   <p className="text-xs mt-1">Ajuste o período, a categoria ou limpe os filtros para ver o histórico completo.</p>
                 </div>
               ) : (
-                manutencoesFiltradas.map((m) => (
-                  <div key={m.id} className="bg-white rounded-xl shadow-md border border-slate-200 flex items-stretch overflow-hidden transition-all hover:shadow-lg">
-                    <div className="w-1.5 shrink-0 bg-primary-500" />
-                    <div className="p-4 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <p className="font-bold text-slate-900 text-sm">{m.tipo}</p>
-                          {m.categoria && rotuloCategoriaManutencao(m.categoria) !== m.tipo && (
-                            <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold">
-                              {rotuloCategoriaManutencao(m.categoria)}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {manutencoesFiltradas.map((m) => (
+                    <div key={m.id} className="bg-white rounded-xl shadow-md border border-slate-200 flex items-stretch overflow-hidden transition-all hover:shadow-lg h-full">
+                      <div className="w-1.5 shrink-0 bg-primary-500" />
+                      <div className="p-4 flex-1 min-w-0 flex flex-col">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <p className="font-bold text-slate-900 text-sm break-words">{m.tipo}</p>
+                            {m.categoria && rotuloCategoriaManutencao(m.categoria) !== m.tipo && (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold">
+                                {rotuloCategoriaManutencao(m.categoria)}
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold whitespace-nowrap">
+                              {formatDateBR(m.data_servico)}
                             </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              onClick={() => openEditManut(m)}
+                              className="w-11 h-11 flex items-center justify-center p-0 rounded bg-slate-50 hover:bg-amber-50 text-slate-500 hover:text-amber-700 border border-slate-100 transition-colors"
+                              title="Editar"
+                            >
+                              <Edit2 size={15} />
+                            </button>
+                            <button
+                              onClick={() => setConfirmarAcao({ tipo: 'manutencao', id: m.id, nome: m.tipo })}
+                              className="w-11 h-11 flex items-center justify-center p-0 rounded bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-100 transition-colors"
+                              title="Excluir"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">
+                          {m.oficina && (
+                            <p className="flex items-start gap-1.5 min-w-0">
+                              <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
+                              <span className="break-words">{m.oficina}</span>
+                            </p>
                           )}
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                            {formatDateBR(m.data_servico)}
-                          </span>
+                          {m.valor > 0 && (
+                            <p className="flex items-center gap-1.5 font-bold text-emerald-700 whitespace-nowrap">
+                              <Banknote size={13} className="text-slate-400 shrink-0" /> {formatBRL(m.valor)}
+                            </p>
+                          )}
+                          {m.km_odometro != null && (
+                            <p className="flex items-center gap-1.5 whitespace-nowrap">
+                              <Gauge size={13} className="text-slate-400 shrink-0" /> {m.km_odometro} km
+                            </p>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => openEditManut(m)}
-                            className="w-11 h-11 flex items-center justify-center p-0 rounded bg-slate-50 hover:bg-amber-50 text-slate-500 hover:text-amber-700 border border-slate-100 transition-colors"
-                            title="Editar"
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                          <button
-                            onClick={() => setConfirmarAcao({ tipo: 'manutencao', id: m.id, nome: m.tipo })}
-                            className="w-11 h-11 flex items-center justify-center p-0 rounded bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-100 transition-colors"
-                            title="Excluir"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600">
-                        {m.oficina && (
-                          <p className="flex items-center gap-1.5">
-                            <MapPin size={13} className="text-slate-400" /> {m.oficina}
-                          </p>
-                        )}
-                        {m.valor > 0 && (
-                          <p className="flex items-center gap-1.5 font-bold text-emerald-700">
-                            <Banknote size={13} className="text-slate-400" /> {formatBRL(m.valor)}
-                          </p>
-                        )}
-                        {m.km_odometro != null && (
-                          <p className="flex items-center gap-1.5">
-                            <Gauge size={13} className="text-slate-400" /> {m.km_odometro} km
-                          </p>
+                        {(m.descricao || m.observacao) && (
+                          <div className="mt-2 space-y-1">
+                            {m.descricao && <p className="text-xs text-slate-700 break-words">{m.descricao}</p>}
+                            {m.observacao && <p className="text-xs text-slate-400 italic break-words">{m.observacao}</p>}
+                          </div>
                         )}
                       </div>
-                      {m.descricao && <p className="mt-2 text-xs text-slate-700">{m.descricao}</p>}
-                      {m.observacao && <p className="mt-1 text-xs text-slate-400 italic">{m.observacao}</p>}
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
           )}
