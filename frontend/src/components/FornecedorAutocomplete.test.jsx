@@ -107,4 +107,55 @@ describe('FornecedorAutocomplete', () => {
     expect(container.querySelector('ul')).toBeNull();
     expect(container.textContent).not.toContain('Nenhum fornecedor encontrado');
   });
+
+  it('no modo relatório abre ao focar em Todos, permite limpar e descarta texto sem seleção', async () => {
+    function RelatorioWrapper() {
+      const [selecionado, setSelecionado] = useState('');
+      return (
+        <div>
+          <FornecedorAutocomplete
+            fornecedores={FORNECEDORES}
+            value={selecionado}
+            onChange={(fornecedor) => setSelecionado(fornecedor ? String(fornecedor.id) : '')}
+            placeholder="Todos os fornecedores — digite nome ou CNPJ"
+            abrirAoFocar
+            mostrarOpcaoTodos
+            mostrarLimpar
+            reverterSemSelecao
+          />
+          <span data-testid="selecionado">{selecionado}</span>
+        </div>
+      );
+    }
+    await act(async () => root.render(<RelatorioWrapper />));
+    const inputRel = container.querySelector('input');
+    expect(inputRel.placeholder).toContain('Todos os fornecedores');
+    expect(inputRel.value).toBe('');
+
+    await act(async () => { inputRel.focus(); });
+    expect(container.textContent).toContain('Todos os fornecedores');
+    expect(container.querySelectorAll('ul button').length).toBeGreaterThan(0);
+
+    await digitar(inputRel, 'alfa');
+    const opcao = container.querySelector('ul button');
+    await act(async () => {
+      opcao.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('[data-testid="selecionado"]').textContent).toBe('1');
+    expect(inputRel.value).toBe('Fornecedor Alfa');
+
+    const limpar = container.querySelector('button[aria-label="Limpar fornecedor"]');
+    expect(limpar).toBeTruthy();
+    await act(async () => {
+      limpar.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('[data-testid="selecionado"]').textContent).toBe('');
+    expect(inputRel.value).toBe('');
+
+    await digitar(inputRel, 'texto sem selecao');
+    await act(async () => { inputRel.blur(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    expect(inputRel.value).toBe('');
+    expect(container.querySelector('[data-testid="selecionado"]').textContent).toBe('');
+  });
 });

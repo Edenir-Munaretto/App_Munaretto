@@ -40,6 +40,15 @@ function botaoPorTexto(texto) {
   return [...container.querySelectorAll('button')].find((botao) => botao.textContent.includes(texto));
 }
 
+async function digitar(input, texto) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  await act(async () => {
+    setter.call(input, texto);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {});
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
@@ -96,12 +105,15 @@ describe('ContasPagarRelatorios', () => {
     expect(container.textContent).toContain('Vencimento de');
     expect(container.textContent).toContain('Vencimento até');
 
-    const selectFornecedor = [...container.querySelectorAll('select')].find((select) =>
-      [...select.options].some((option) => option.textContent === 'Fornecedor Alfa'),
-    );
+    const inputFornecedor = container.querySelector('input[name="relatorio_fornecedor"]');
+    expect(inputFornecedor).toBeTruthy();
+    expect(inputFornecedor.placeholder).toContain('Todos os fornecedores');
+    await digitar(inputFornecedor, 'alfa');
+    const opcaoFornecedor = [...container.querySelectorAll('ul button')]
+      .find((botao) => botao.textContent.includes('Fornecedor Alfa'));
+    expect(opcaoFornecedor).toBeTruthy();
     await act(async () => {
-      selectFornecedor.value = '7';
-      selectFornecedor.dispatchEvent(new Event('change', { bubbles: true }));
+      opcaoFornecedor.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
 
     await clicar(botaoPorTexto('Gerar XLSX'));
@@ -151,6 +163,44 @@ describe('ContasPagarRelatorios', () => {
     abrirPdfMock.mockClear();
     await clicar(botaoPorTexto('Gerar PDF'));
     expect(abrirPdfMock.mock.calls[0][0]).not.toContain('categoria=');
+  });
+
+  it('inicia o fornecedor em Todos e permite limpar a seleção', async () => {
+    const toast = vi.fn();
+    abrirPdfMock.mockResolvedValue(true);
+    await montar(
+      <ContasPagarRelatorios
+        fornecedores={[{ id: 7, nome: 'Fornecedor Alfa', cpf_cnpj: '12.345.678/0001-90' }]}
+        mostrarToast={toast}
+      />,
+    );
+
+    const inputFornecedor = container.querySelector('input[name="relatorio_fornecedor"]');
+    expect(inputFornecedor.value).toBe('');
+    await clicar(botaoPorTexto('Gerar PDF'));
+    expect(abrirPdfMock.mock.calls[0][0]).not.toContain('fornecedor_id=');
+
+    await digitar(inputFornecedor, '12345678000190');
+    const opcao = [...container.querySelectorAll('ul button')]
+      .find((botao) => botao.textContent.includes('Fornecedor Alfa'));
+    expect(opcao).toBeTruthy();
+    await act(async () => {
+      opcao.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(inputFornecedor.value).toBe('Fornecedor Alfa');
+
+    abrirPdfMock.mockClear();
+    await clicar(botaoPorTexto('Gerar PDF'));
+    expect(abrirPdfMock.mock.calls[0][0]).toContain('fornecedor_id=7');
+
+    const limpar = container.querySelector('button[aria-label="Limpar fornecedor"]');
+    expect(limpar).toBeTruthy();
+    await clicar(limpar);
+    expect(inputFornecedor.value).toBe('');
+
+    abrirPdfMock.mockClear();
+    await clicar(botaoPorTexto('Gerar PDF'));
+    expect(abrirPdfMock.mock.calls[0][0]).not.toContain('fornecedor_id=');
   });
 
   it('inclui opção de vencidas na previsão e bloqueia geração com data inválida', async () => {

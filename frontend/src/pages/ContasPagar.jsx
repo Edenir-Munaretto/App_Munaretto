@@ -2078,13 +2078,22 @@ function ContasPagar({ contaInicialId, onContaInicialTratada, usuarioAtual }) {
                 Vencimento até
                 <input type="date" value={filtros.vencimento_ate} onChange={(e) => atualizarFiltro('vencimento_ate', e.target.value)} className="block px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700" />
               </label>
-              <label className="space-y-1 text-[10px] font-bold text-slate-400 uppercase">
-                Fornecedor
-                <select value={filtros.fornecedor_id} onChange={(e) => atualizarFiltro('fornecedor_id', e.target.value)} className="block min-w-40 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white">
-                  <option value="">Todos</option>
-                  {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-                </select>
-              </label>
+              <div className="space-y-1">
+                <span className="block text-[10px] font-bold text-slate-400 uppercase">Fornecedor</span>
+                <FornecedorAutocomplete
+                  fornecedores={fornecedores}
+                  value={filtros.fornecedor_id}
+                  onChange={(fornecedor) => atualizarFiltro('fornecedor_id', fornecedor ? String(fornecedor.id) : '')}
+                  name="filtro_fornecedor"
+                  placeholder="Todos"
+                  className="min-w-48"
+                  inputClassName="block w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:bg-slate-100"
+                  abrirAoFocar
+                  mostrarOpcaoTodos
+                  mostrarLimpar
+                  reverterSemSelecao
+                />
+              </div>
               <label className="space-y-1 text-[10px] font-bold text-slate-400 uppercase">
                 Categoria
                 <select value={filtros.categoria} onChange={(e) => atualizarFiltro('categoria', e.target.value)} className="block max-w-48 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white">

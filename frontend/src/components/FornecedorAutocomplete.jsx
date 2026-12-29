@@ -31,6 +31,13 @@ export default function FornecedorAutocomplete({
   disabled = false,
   onChange,
   placeholder = 'Digite o nome ou CNPJ do fornecedor...',
+  name = 'fornecedor_busca',
+  className = '',
+  inputClassName = CLASSE_INPUT,
+  abrirAoFocar = false,
+  mostrarOpcaoTodos = false,
+  mostrarLimpar = false,
+  reverterSemSelecao = false,
 }) {
   const selecionado = useMemo(
     () => fornecedores.find((fornecedor) => String(fornecedor.id) === String(value)) || null,
@@ -57,9 +64,9 @@ export default function FornecedorAutocomplete({
 
   const sugestoes = useMemo(() => {
     const busca = normalizar(termo);
-    if (!busca) return [];
+    if (!busca) return abrirAoFocar ? fornecedores.slice(0, 8) : [];
     return fornecedores.filter((fornecedor) => textoBusca(fornecedor).includes(busca)).slice(0, 8);
-  }, [fornecedores, termo]);
+  }, [fornecedores, termo, abrirAoFocar]);
 
   useEffect(() => {
     setIndiceAtivo(-1);
@@ -79,6 +86,15 @@ export default function FornecedorAutocomplete({
     setAberto(false);
     setIndiceAtivo(-1);
     onChange?.(fornecedor, fornecedor.nome || '');
+  };
+
+  const limparSelecao = () => {
+    if (timerBlur.current) clearTimeout(timerBlur.current);
+    editando.current = false;
+    setTermo('');
+    setAberto(false);
+    setIndiceAtivo(-1);
+    onChange?.(null, '');
   };
 
   const aoDigitar = (texto) => {
@@ -114,6 +130,10 @@ export default function FornecedorAutocomplete({
     } else if (tecla === 'Escape' || tecla === 'Esc') {
       setAberto(false);
       setIndiceAtivo(-1);
+      if (reverterSemSelecao) {
+        editando.current = false;
+        setTermo(selecionado?.nome || '');
+      }
     }
   };
 
@@ -122,31 +142,62 @@ export default function FornecedorAutocomplete({
     timerBlur.current = setTimeout(() => {
       setAberto(false);
       setIndiceAtivo(-1);
+      if (reverterSemSelecao) {
+        editando.current = false;
+        setTermo(selecionado?.nome || '');
+      }
     }, 150);
   };
 
+  const mostrarLista = aberto && !disabled && (termo.trim() || abrirAoFocar);
+  const temLimpar = mostrarLimpar && !disabled && termo;
+  const estiloInput = temLimpar ? { paddingRight: '2.1rem' } : undefined;
+
   return (
-    <div className="relative">
+    <div className={`relative ${className}`}>
       <input
         type="text"
-        name="fornecedor_busca"
+        name={name}
         value={termo}
         disabled={disabled}
         onChange={(e) => aoDigitar(e.target.value)}
         onKeyDown={aoTeclar}
         onFocus={() => {
-          if (termo.trim()) setAberto(true);
+          if (termo.trim() || abrirAoFocar) setAberto(true);
         }}
         onBlur={fecharComAtraso}
         autoComplete="off"
         placeholder={placeholder}
-        className={CLASSE_INPUT}
+        className={inputClassName}
+        style={estiloInput}
         aria-autocomplete="list"
         aria-expanded={aberto}
       />
+      {temLimpar && (
+        <button
+          type="button"
+          onMouseDown={(evento) => evento.preventDefault()}
+          onClick={limparSelecao}
+          aria-label="Limpar fornecedor"
+          title="Limpar fornecedor"
+          className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center text-base font-bold leading-none cursor-pointer"
+        >
+          &times;
+        </button>
+      )}
 
-      {aberto && !disabled && termo.trim() && (
+      {mostrarLista && (
         <div className="absolute z-40 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+          {mostrarOpcaoTodos && (
+            <button
+              type="button"
+              onMouseDown={(evento) => evento.preventDefault()}
+              onClick={limparSelecao}
+              className="w-full text-left px-3.5 py-2.5 border-b border-slate-100 text-xs font-bold text-primary-700 hover:bg-primary-50 transition-colors cursor-pointer"
+            >
+              Todos os fornecedores
+            </button>
+          )}
           {sugestoes.length > 0 ? (
             <ul className="max-h-64 overflow-y-auto">
               {sugestoes.map((fornecedor, indice) => (
@@ -183,7 +234,9 @@ export default function FornecedorAutocomplete({
             </ul>
           ) : (
             <p className="px-3.5 py-2.5 text-xs font-semibold text-slate-400">
-              Nenhum fornecedor encontrado para “{termo.trim()}”.
+              {termo.trim()
+                ? `Nenhum fornecedor encontrado para “${termo.trim()}”.`
+                : 'Nenhum fornecedor cadastrado.'}
             </p>
           )}
         </div>

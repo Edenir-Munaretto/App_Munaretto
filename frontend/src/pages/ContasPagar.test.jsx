@@ -343,6 +343,31 @@ describe('ContasPagar', () => {
     expect(corpo.parcelas[0].valor).toBe(100);
   });
 
+  it('filtra a lista por fornecedor usando a busca com autocomplete', async () => {
+    await montar();
+    const inputFornecedor = container.querySelector('input[name="filtro_fornecedor"]');
+    expect(inputFornecedor).toBeTruthy();
+    await definirValor(inputFornecedor, 'alfa');
+    const opcao = [...container.querySelectorAll('ul button')]
+      .find((botao) => botao.textContent.includes('Fornecedor Alfa'));
+    expect(opcao).toBeTruthy();
+    await act(async () => {
+      opcao.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    for (let i = 0; i < 20; i += 1) {
+      const chamou = apiFetchMock.mock.calls.some(
+        ([url]) => String(url).includes('/contas-pagar/?') && String(url).includes('fornecedor_id=1'),
+      );
+      if (chamou) break;
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)); });
+    }
+    expect(
+      apiFetchMock.mock.calls.some(
+        ([url]) => String(url).includes('/contas-pagar/?') && String(url).includes('fornecedor_id=1'),
+      ),
+    ).toBe(true);
+  });
+
   it('mantém categoria legada como opção ao editar um título', async () => {
     await montar();
     const botaoEditar = container.querySelector('button[title="Editar / ver título"]');

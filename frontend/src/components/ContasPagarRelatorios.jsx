@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, FileSpreadsheet, FileText } from 'lucide-react';
 import { abrirPdfAutenticado, baixarArquivoAutenticado } from '../utils/abrirPdf';
+import FornecedorAutocomplete from './FornecedorAutocomplete';
 import {
   GRUPOS_RELATORIOS,
   OPCOES_FORMA_PAGAMENTO,
@@ -284,21 +285,23 @@ function ContasPagarRelatorios({ fornecedores = [], categorias = [], mostrarToas
               />
             ))}
 
-            <label className="space-y-1.5 text-xs font-bold text-slate-500">
+            <div className="space-y-1.5 text-xs font-bold text-slate-500">
               <span className="block">Fornecedor</span>
-              <select
+              <FornecedorAutocomplete
+                key={relatorioId}
+                fornecedores={fornecedores}
                 value={valores.fornecedor_id ?? ''}
-                onChange={(e) => alterarCampo('fornecedor_id', e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-              >
-                <option value="">Todos</option>
-                {fornecedores.map((fornecedor) => (
-                  <option key={fornecedor.id} value={fornecedor.id}>
-                    {fornecedor.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(fornecedor) => alterarCampo('fornecedor_id', fornecedor ? String(fornecedor.id) : '')}
+                name="relatorio_fornecedor"
+                placeholder="Todos os fornecedores — digite nome ou CNPJ"
+                className="w-full"
+                inputClassName="w-full min-h-[42px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:bg-slate-100"
+                abrirAoFocar
+                mostrarOpcaoTodos
+                mostrarLimpar
+                reverterSemSelecao
+              />
+            </div>
 
             <CampoMultiSelect
               rotulo="Categoria"
