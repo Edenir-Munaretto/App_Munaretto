@@ -242,12 +242,20 @@ def _casa_busca(titulo: dict, termo: str) -> bool:
     return any(alvo in normalizar_texto(campo) for campo in campos)
 
 
+def normalizar_categorias(valor) -> set[str]:
+    """Normaliza uma categoria única ou uma lista de categorias para comparação."""
+    if not valor:
+        return set()
+    valores = [valor] if isinstance(valor, str) else list(valor)
+    return {normalizar_texto(v) for v in valores if v is not None and str(v).strip()}
+
+
 def carregar_titulos(
     db,
     *,
     ativo: bool | None = True,
     fornecedor_id: int | None = None,
-    categoria: str | None = None,
+    categoria: str | list[str] | None = None,
     tipo_documento: str | None = None,
     busca: str | None = None,
     vencimento_de: date | None = None,
@@ -263,12 +271,12 @@ def carregar_titulos(
         return []
 
     filtrados = []
-    categoria_norm = normalizar_texto(categoria) if categoria else None
+    categorias_norm = normalizar_categorias(categoria)
     tipo_norm = normalizar_texto(tipo_documento) if tipo_documento else None
     for titulo in titulos:
         if fornecedor_id is not None and titulo.get("fornecedor_id") != fornecedor_id:
             continue
-        if categoria_norm and normalizar_texto(titulo.get("categoria")) != categoria_norm:
+        if categorias_norm and normalizar_texto(titulo.get("categoria")) not in categorias_norm:
             continue
         if tipo_norm and normalizar_texto(titulo.get("tipo_documento")) != tipo_norm:
             continue

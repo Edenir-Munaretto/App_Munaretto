@@ -186,8 +186,12 @@ def _filtros_lista(
         fornecedor = fornecedores.get(fornecedor_id)
         nome = fornecedor.get("nome") if fornecedor else f"Fornecedor #{fornecedor_id}"
         itens.append(("Fornecedor", nome or f"Fornecedor #{fornecedor_id}"))
-    if params.get("categoria"):
-        itens.append(("Categoria", str(params["categoria"]).strip()))
+    categorias = params.get("categoria")
+    if categorias:
+        lista_categorias = [categorias] if isinstance(categorias, str) else list(categorias)
+        nomes = [str(c).strip() for c in lista_categorias if c is not None and str(c).strip()]
+        if nomes:
+            itens.append(("Categoria", ", ".join(nomes)))
     if params.get("tipo_documento"):
         itens.append(("Tipo de documento", params["tipo_documento"]))
     if params.get("forma_pagamento"):
@@ -1535,13 +1539,13 @@ def _relatorio_recorrencias(db, params, fornecedores, usuario_email) -> dict:
     fim = date(ano, mes_num, ultimo_dia)
 
     templates = ler_paginado(db.table("contas_pagar_recorrencias").select("*").eq("ativo", True))
-    categoria_norm = normalizar_texto(params.get("categoria")) if params.get("categoria") else None
+    categorias_norm = dados.normalizar_categorias(params.get("categoria"))
     tipo_norm = normalizar_texto(params.get("tipo_documento")) if params.get("tipo_documento") else None
     filtrados = []
     for template in templates:
         if params.get("fornecedor_id") is not None and template.get("fornecedor_id") != params.get("fornecedor_id"):
             continue
-        if categoria_norm and normalizar_texto(template.get("categoria")) != categoria_norm:
+        if categorias_norm and normalizar_texto(template.get("categoria")) not in categorias_norm:
             continue
         if tipo_norm and normalizar_texto(template.get("tipo_documento")) != tipo_norm:
             continue
@@ -1679,6 +1683,7 @@ def _relatorio_auditoria(db, params, fornecedores, usuario_email) -> dict:
         tipo_documento=params.get("tipo_documento"),
         enriquecer=False,
     )
+    categorias_norm = dados.normalizar_categorias(params.get("categoria"))
     titulos_por_id = {t.get("id"): t for t in titulos}
     historico = ler_paginado(db.table("contas_pagar_historico").select("*"))
     linhas_sel = []
@@ -1691,7 +1696,7 @@ def _relatorio_auditoria(db, params, fornecedores, usuario_email) -> dict:
         titulo = titulos_por_id.get(item.get("conta_id"))
         if titulos_por_id and titulo is None:
             continue
-        if titulo is None and (params.get("fornecedor_id") or params.get("categoria") or params.get("tipo_documento")):
+        if titulo is None and (params.get("fornecedor_id") or categorias_norm or params.get("tipo_documento")):
             continue
         linhas_sel.append((item, titulo))
     linhas_sel.sort(key=lambda par: (str(par[0].get("created_at") or ""), par[0].get("id") or 0), reverse=True)

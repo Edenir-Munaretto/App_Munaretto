@@ -178,7 +178,7 @@ export function valoresPadraoRelatorio(id) {
   const mes = intervaloMesAtual();
   const base = {
     fornecedor_id: '',
-    categoria: '',
+    categoria: [],
     tipo_documento: '',
     forma_pagamento: '',
   };
@@ -252,6 +252,13 @@ export function montarQueryRelatorio(id, valores, formato) {
   ];
   for (const nome of campos) {
     const valor = valores?.[nome];
+    if (Array.isArray(valor)) {
+      for (const item of valor) {
+        if (item === null || item === undefined || item === '') continue;
+        params.append(nome, String(item));
+      }
+      continue;
+    }
     if (valor === null || valor === undefined || valor === '' || valor === false) continue;
     params.set(nome, valor === true ? 'true' : String(valor));
   }

@@ -58,6 +58,7 @@ describe('catálogo de relatórios de contas a pagar', () => {
     });
     expect(valoresPadraoRelatorio('resumo_periodo')).toMatchObject({ data_de: '2026-10-01', data_ate: '2026-10-31' });
     expect(valoresPadraoRelatorio('recorrencias')).toMatchObject({ mes: '2026-10' });
+    expect(valoresPadraoRelatorio('posicao_aberta').categoria).toEqual([]);
     expect(intervaloMesAtual()).toEqual({ inicio: '2026-10-01', fim: '2026-10-31' });
     expect(somarDiasISO('2026-12-25', 10)).toBe('2027-01-04');
   });
@@ -102,6 +103,18 @@ describe('catálogo de relatórios de contas a pagar', () => {
     expect(nomeArquivoRelatorio('posicao_aberta', 'xlsx', '2026-10-15')).toBe(
       'contas_pagar_posicao_aberta_20261015.xlsx',
     );
+  });
+
+  it('monta query com múltiplas categorias selecionadas', () => {
+    const query = montarQueryRelatorio(
+      'posicao_aberta',
+      { categoria: ['COMBUSTIVEL', 'MECANICA'] },
+      'pdf',
+    );
+    expect(query).toContain('formato=pdf');
+    expect(query.match(/(^|&)categoria=/g)).toHaveLength(2);
+    expect(query).toContain('categoria=COMBUSTIVEL');
+    expect(query).toContain('categoria=MECANICA');
   });
 
   it('valida datas e mês no frontend', () => {

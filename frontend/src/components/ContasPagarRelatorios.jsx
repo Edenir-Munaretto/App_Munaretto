@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarDays, FileSpreadsheet, FileText } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronDown, FileSpreadsheet, FileText } from 'lucide-react';
 import { abrirPdfAutenticado, baixarArquivoAutenticado } from '../utils/abrirPdf';
 import {
   GRUPOS_RELATORIOS,
@@ -56,6 +56,105 @@ function CampoRelatorio({ campo, valor, onChange }) {
         className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
       />
     </label>
+  );
+}
+
+function CampoMultiSelect({ rotulo, opcoes = [], valor = [], onChange, textoVazio = 'Todas' }) {
+  const [aberto, setAberto] = useState(false);
+  const raizRef = useRef(null);
+  const selecionadas = Array.isArray(valor) ? valor : (valor ? [valor] : []);
+
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const aoClicarFora = (evento) => {
+      if (raizRef.current && !raizRef.current.contains(evento.target)) setAberto(false);
+    };
+    const aoTeclar = (evento) => {
+      if (evento.key === 'Escape') setAberto(false);
+    };
+    document.addEventListener('mousedown', aoClicarFora);
+    document.addEventListener('keydown', aoTeclar);
+    return () => {
+      document.removeEventListener('mousedown', aoClicarFora);
+      document.removeEventListener('keydown', aoTeclar);
+    };
+  }, [aberto]);
+
+  const rotuloDe = (valorOpcao) => (
+    opcoes.find((opcao) => opcao.valor === valorOpcao)?.rotulo || valorOpcao
+  );
+
+  const alternar = (valorOpcao) => {
+    const proximas = selecionadas.includes(valorOpcao)
+      ? selecionadas.filter((v) => v !== valorOpcao)
+      : [...selecionadas, valorOpcao];
+    onChange?.(proximas);
+  };
+
+  const textoBotao = selecionadas.length === 0
+    ? textoVazio
+    : selecionadas.length <= 2
+      ? selecionadas.map(rotuloDe).join(', ')
+      : `${selecionadas.length} selecionadas`;
+
+  return (
+    <div ref={raizRef} className="relative space-y-1.5 text-xs font-bold text-slate-500">
+      <span className="block">{rotulo}</span>
+      <button
+        type="button"
+        onClick={() => setAberto((atual) => !atual)}
+        aria-label={rotulo}
+        aria-haspopup="listbox"
+        aria-expanded={aberto}
+        className="w-full min-h-[42px] px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 flex items-center justify-between gap-2 text-left"
+      >
+        <span className="truncate">{textoBotao}</span>
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-slate-400 transition-transform ${aberto ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {aberto && (
+        <div
+          role="group"
+          aria-label={`Opções de ${rotulo}`}
+          className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1 max-h-64 overflow-y-auto"
+        >
+          <div className="flex items-center justify-between gap-2 px-1 pb-1 border-b border-slate-100">
+            <button
+              type="button"
+              onClick={() => onChange?.(opcoes.map((opcao) => opcao.valor))}
+              className="text-[11px] font-bold text-primary-700 hover:underline cursor-pointer"
+            >
+              Selecionar todas
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange?.([])}
+              className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+            >
+              Limpar
+            </button>
+          </div>
+          {opcoes.length === 0 ? (
+            <p className="px-2 py-2 text-xs font-medium text-slate-400">Nenhuma categoria disponível.</p>
+          ) : opcoes.map((opcao) => (
+            <label
+              key={opcao.valor}
+              className="flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-slate-50 text-sm font-semibold text-slate-700 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={selecionadas.includes(opcao.valor)}
+                onChange={() => alternar(opcao.valor)}
+                className="w-4 h-4 accent-primary-600"
+              />
+              <span>{opcao.rotulo}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -201,21 +300,13 @@ function ContasPagarRelatorios({ fornecedores = [], categorias = [], mostrarToas
               </select>
             </label>
 
-            <label className="space-y-1.5 text-xs font-bold text-slate-500">
-              <span className="block">Categoria</span>
-              <select
-                value={valores.categoria ?? ''}
-                onChange={(e) => alterarCampo('categoria', e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-              >
-                <option value="">Todas</option>
-                {categorias.map((categoria) => (
-                  <option key={categoria} value={categoria}>
-                    {categoria}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <CampoMultiSelect
+              rotulo="Categoria"
+              opcoes={categorias.map((categoria) => ({ valor: categoria, rotulo: categoria }))}
+              valor={valores.categoria}
+              onChange={(valor) => alterarCampo('categoria', valor)}
+              textoVazio="Todas"
+            />
 
             <label className="space-y-1.5 text-xs font-bold text-slate-500">
               <span className="block">Tipo de documento</span>

@@ -657,7 +657,7 @@ def emitir_relatorio_contas_pagar(
     tipo: TipoRelatorio,
     formato: Literal["pdf", "xlsx"] = Query("pdf"),
     fornecedor_id: int | None = Query(None),
-    categoria: str | None = Query(None),
+    categoria: list[str] | None = Query(None),
     tipo_documento: str | None = Query(None),
     forma_pagamento: str | None = Query(None),
     vencimento_de: str | None = Query(None),

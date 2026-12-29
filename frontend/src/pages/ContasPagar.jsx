@@ -75,6 +75,33 @@ function paramsDeFiltros(filtros, extras = {}) {
   return params;
 }
 
+function CampoMoeda({ valor, onChange, className, placeholder = 'R$ 0,00', ...props }) {
+  const numero = Number(valor);
+  const texto = valor === '' || valor === null || valor === undefined || Number.isNaN(numero)
+    ? ''
+    : formatarMoeda(numero);
+  const aoAlterar = (e) => {
+    const digitos = String(e.target.value || '').replace(/\D/g, '').slice(0, 15);
+    if (!digitos) {
+      onChange('');
+      return;
+    }
+    onChange(Math.round(Number(digitos)) / 100);
+  };
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={texto}
+      onChange={aoAlterar}
+      placeholder={placeholder}
+      className={className}
+    />
+  );
+}
+
 function BadgeStatusConta({ status, emAtraso }) {
   const cores =
     status === 'Pago'
@@ -402,26 +429,20 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
             </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Valor total *</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
+              <CampoMoeda
                 name="valor_total"
-                value={form.valor_total}
-                onChange={(e) => alterar('valor_total', e.target.value)}
+                valor={form.valor_total}
+                onChange={(valor) => alterar('valor_total', valor)}
                 disabled={bloqueado}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold disabled:bg-slate-100"
               />
             </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Desconto</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
+              <CampoMoeda
                 name="desconto"
-                value={form.desconto}
-                onChange={(e) => alterar('desconto', e.target.value)}
+                valor={form.desconto}
+                onChange={(valor) => alterar('desconto', valor)}
                 disabled={bloqueado}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
               />
@@ -521,12 +542,9 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                     disabled={bloqueado}
                     className="col-span-6 sm:col-span-4 px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white disabled:bg-slate-100"
                   />
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={parcelaUnica ? valorLiquidoTitulo(form.valor_total, form.desconto) : parcela.valor}
-                    onChange={(e) => editarParcela(indice, 'valor', e.target.value)}
+                  <CampoMoeda
+                    valor={parcelaUnica ? valorLiquidoTitulo(form.valor_total, form.desconto) : parcela.valor}
+                    onChange={(valor) => editarParcela(indice, 'valor', valor)}
                     disabled={bloqueado || parcelaUnica}
                     readOnly={parcelaUnica}
                     title={
@@ -534,7 +552,7 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                         ? 'Valor calculado automaticamente: valor total menos desconto'
                         : 'Valor da parcela'
                     }
-                    className={`col-span-3 sm:col-span-3 px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-bold disabled:bg-slate-100 ${
+                    className={`col-span-3 sm:col-span-3 min-w-0 px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-bold disabled:bg-slate-100 ${
                       parcelaUnica ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'
                     }`}
                   />

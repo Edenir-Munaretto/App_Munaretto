@@ -118,8 +118,8 @@ async function preencherTituloEEnviar(categoria = 'MECANICA') {
     opcao.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   });
   await definirSelect(acharSelectCategoria(), categoria);
-  await definirValor(inputPorNome('valor_total'), '500');
-  await definirValor(inputPorNome('desconto'), '50');
+  await definirValor(inputPorNome('valor_total'), '50000');
+  await definirValor(inputPorNome('desconto'), '5000');
   await clicar(botaoPorTexto('Criar título'));
 }
 

@@ -21,7 +21,9 @@ def _criar_fornecedor(client, nome, cnpj):
     return resp.json()
 
 
-def _criar_titulo(client, fornecedor_id, *, tipo, numero_nf, valor, vencimentos, valores):
+def _criar_titulo(
+    client, fornecedor_id, *, tipo, numero_nf, valor, vencimentos, valores, categoria="MATERIAL OBRAS"
+):
     resp = client.post(
         "/api/contas-pagar/",
         json={
@@ -30,7 +32,7 @@ def _criar_titulo(client, fornecedor_id, *, tipo, numero_nf, valor, vencimentos,
             "numero_nf": numero_nf,
             "data_emissao": _hoje().isoformat(),
             "descricao": "Título de teste",
-            "categoria": "MATERIAL OBRAS",
+            "categoria": categoria,
             "valor_total": valor,
             "desconto": 0,
             "data_vencimento": vencimentos[0],
@@ -331,6 +333,85 @@ def test_endpoints_pdf_e_xlsx_para_todos_os_tipos(contas_pagar_client):
         wb = load_workbook(io.BytesIO(xlsx.content))
         assert wb["Resumo"]["A1"].value
         assert len(wb.sheetnames) >= 2
+
+
+def test_relatorios_filtram_multiplas_categorias(contas_pagar_client, db_fake):
+    client = contas_pagar_client
+    hoje = _hoje()
+    fornecedor = _criar_fornecedor(client, "Fornecedor Multi", "30.444.555/0001-66")
+    for numero, valor, categoria in [
+        ("3001", 100.0, "MECANICA"),
+        ("3002", 200.0, "COMBUSTIVEL"),
+        ("3003", 300.0, "BORRACHARIA"),
+    ]:
+        _criar_titulo(
+            client,
+            fornecedor["id"],
+            tipo="Nota Fiscal",
+            numero_nf=numero,
+            valor=valor,
+            vencimentos=[(hoje + timedelta(days=5)).isoformat()],
+            valores=[valor],
+            categoria=categoria,
+        )
+
+    duas = construir_relatorio(
+        "posicao_aberta", db_fake, {"categoria": ["MECANICA", "COMBUSTIVEL"]}, "fin@teste.com"
+    )
+    resumo = _resumo_map(duas)
+    assert resumo["Total em aberto"] == 300.0
+    assert resumo["Títulos em aberto"] == 2
+    filtros = {item["rotulo"]: item["valor"] for item in duas["filtros"]}
+    assert filtros["Categoria"] == "MECANICA, COMBUSTIVEL"
+
+    uma = construir_relatorio("posicao_aberta", db_fake, {"categoria": "MECANICA"}, "fin@teste.com")
+    assert _resumo_map(uma)["Total em aberto"] == 100.0
+
+    # Recorrências e auditoria também usam o filtro múltiplo.
+    template = client.post(
+        "/api/contas-pagar/recorrencias/",
+        json={
+            "fornecedor_id": fornecedor["id"],
+            "tipo_documento": "Aluguel",
+            "descricao": "Recorrência multi",
+            "categoria": "MECANICA",
+            "valor": 50.0,
+            "dia_vencimento": 10,
+        },
+    )
+    assert template.status_code == 201, template.text
+    rec_duas = construir_relatorio(
+        "recorrencias",
+        db_fake,
+        {"mes": "2026-02", "categoria": ["MECANICA", "COMBUSTIVEL"]},
+        "fin@teste.com",
+    )
+    assert _resumo_map(rec_duas)["Templates ativos"] == 1
+    rec_outra = construir_relatorio(
+        "recorrencias", db_fake, {"mes": "2026-02", "categoria": ["COMBUSTIVEL"]}, "fin@teste.com"
+    )
+    assert _resumo_map(rec_outra)["Templates ativos"] == 0
+
+    auditoria = construir_relatorio(
+        "auditoria",
+        db_fake,
+        {"data_de": "2020-01-01", "data_ate": "2030-12-31", "categoria": ["MECANICA", "COMBUSTIVEL"]},
+        "fin@teste.com",
+    )
+    assert _resumo_map(auditoria)["Total de ações"] == 2
+
+    # Endpoint aceita parâmetro repetido (?categoria=A&categoria=B).
+    resp = client.get(
+        "/api/contas-pagar/relatorios/posicao_aberta",
+        params=[
+            ("formato", "xlsx"),
+            ("categoria", "MECANICA"),
+            ("categoria", "COMBUSTIVEL"),
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    wb = load_workbook(io.BytesIO(resp.content))
+    assert wb["Resumo"]["A1"].value
 
 
 def test_relatorio_sem_dados_e_parametros_invalidos(contas_pagar_client, materiais_client):

@@ -16,6 +16,7 @@ vi.mock('../utils/abrirPdf', () => ({
 }));
 
 import ContasPagar from './ContasPagar';
+import { formatarMoeda } from '../utils/contasPagar';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -264,16 +265,22 @@ describe('ContasPagar', () => {
     expect(parcelaInicial.disabled).toBe(true);
     expect(container.textContent).toContain('calculado automaticamente');
 
-    await definirValor(inputTotal, '1000');
-    expect(parcelaInicial.value).toBe('1000');
-    await definirValor(inputDesconto, '100');
-    expect(parcelaInicial.value).toBe('900');
+    await definirValor(inputTotal, '100000');
+    expect(inputTotal.value).toBe(formatarMoeda(1000));
+    expect(parcelaInicial.value).toBe(formatarMoeda(1000));
+    await definirValor(inputDesconto, '10000');
+    expect(inputDesconto.value).toBe(formatarMoeda(100));
+    expect(parcelaInicial.value).toBe(formatarMoeda(900));
 
     await definirValor(inputPorNome('quantidade_parcelas'), '3');
     await clicar(botaoPorTexto('Gerar parcelas'));
     const camposParcela = [...container.querySelectorAll('input[title="Valor da parcela"]')];
     expect(camposParcela).toHaveLength(3);
-    expect(camposParcela.map((campo) => campo.value)).toEqual(['300', '300', '300']);
+    expect(camposParcela.map((campo) => campo.value)).toEqual([
+      formatarMoeda(300),
+      formatarMoeda(300),
+      formatarMoeda(300),
+    ]);
     expect(camposParcela.every((campo) => !campo.disabled)).toBe(true);
 
     const botoesRemover = () => [...container.querySelectorAll('button[title="Remover parcela"]')];
@@ -283,7 +290,7 @@ describe('ContasPagar', () => {
 
     const parcelaFinal = container.querySelector('input[title*="calculado"]');
     expect(parcelaFinal).toBeTruthy();
-    expect(parcelaFinal.value).toBe('900');
+    expect(parcelaFinal.value).toBe(formatarMoeda(900));
     expect(parcelaFinal.disabled).toBe(true);
   });
 
@@ -320,7 +327,7 @@ describe('ContasPagar', () => {
     ]);
     await definirSelect(selectCategoria, 'MATERIAL OBRAS');
 
-    await definirValor(inputPorNome('valor_total'), '100');
+    await definirValor(inputPorNome('valor_total'), '10000');
     await clicar(botaoPorTexto('Criar título'));
 
     const chamada = apiFetchMock.mock.calls.find(

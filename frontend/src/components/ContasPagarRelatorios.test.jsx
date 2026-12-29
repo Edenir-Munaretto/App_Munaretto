@@ -116,6 +116,43 @@ describe('ContasPagarRelatorios', () => {
     expect(toast).toHaveBeenCalledWith('Relatório XLSX gerado com sucesso.');
   });
 
+  it('permite selecionar múltiplas categorias e envia todas na query', async () => {
+    const toast = vi.fn();
+    abrirPdfMock.mockResolvedValue(true);
+    await montar(
+      <ContasPagarRelatorios
+        fornecedores={[]}
+        categorias={['COMBUSTIVEL', 'MECANICA', 'OUTROS']}
+        mostrarToast={toast}
+      />,
+    );
+
+    const botaoCategoria = container.querySelector('button[aria-label="Categoria"]');
+    expect(botaoCategoria).toBeTruthy();
+    expect(botaoCategoria.textContent).toContain('Todas');
+    await clicar(botaoCategoria);
+
+    const opcoes = [...container.querySelectorAll('[role="group"] input[type="checkbox"]')];
+    expect(opcoes).toHaveLength(3);
+    await clicar(opcoes[0]);
+    await clicar(opcoes[1]);
+    expect(botaoCategoria.textContent).toContain('COMBUSTIVEL, MECANICA');
+
+    await clicar(botaoPorTexto('Gerar PDF'));
+    expect(abrirPdfMock).toHaveBeenCalledTimes(1);
+    const url = abrirPdfMock.mock.calls[0][0];
+    expect(url).toContain('/contas-pagar/relatorios/posicao_aberta?');
+    expect(url.match(/(^|[?&])categoria=/g)).toHaveLength(2);
+    expect(url).toContain('categoria=COMBUSTIVEL');
+    expect(url).toContain('categoria=MECANICA');
+
+    await clicar(botaoPorTexto('Limpar'));
+    expect(botaoCategoria.textContent).toContain('Todas');
+    abrirPdfMock.mockClear();
+    await clicar(botaoPorTexto('Gerar PDF'));
+    expect(abrirPdfMock.mock.calls[0][0]).not.toContain('categoria=');
+  });
+
   it('inclui opção de vencidas na previsão e bloqueia geração com data inválida', async () => {
     const toast = vi.fn();
     abrirPdfMock.mockResolvedValue(true);
