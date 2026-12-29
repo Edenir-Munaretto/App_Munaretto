@@ -9,6 +9,7 @@ vi.mock('../api', () => ({
 import { apiFetch } from '../api';
 import { dbGet, dbPut, limparTudoLocal } from './db';
 import {
+  atualizarMetadadosLocal,
   contarPendentesInspecoes,
   criarInspecaoLocal,
   finalizarInspecaoLocal,
@@ -123,6 +124,24 @@ describe('offline de inspeções', () => {
     atualizado = local.itens.find((i) => i.item_local_id === item.item_local_id);
     expect(atualizado.resposta).toBe('conforme');
     expect(atualizado.observacao).toBe('Observação revisada');
+  });
+
+  it('serializa gravações concorrentes no mesmo rascunho sem perder dados', async () => {
+    const registro = await criarInspecaoLocal(formBase());
+    const item = registro.itens[0];
+    const outroItem = registro.itens[1];
+    await Promise.all([
+      salvarObservacaoLocal(registro.id_local, item.classificacao, 'Observação do item', item.item_local_id),
+      atualizarMetadadosLocal(registro.id_local, { observacoes: 'Observação geral' }),
+      salvarRespostaLocal(registro.id_local, outroItem.classificacao, 'conforme'),
+    ]);
+    const local = await obterInspecaoLocal(registro.id_local);
+    const atualizado = local.itens.find((i) => i.item_local_id === item.item_local_id);
+    const respondido = local.itens.find((i) => i.item_local_id === outroItem.item_local_id);
+    expect(atualizado.observacao).toBe('Observação do item');
+    expect(atualizado.resposta).toBeNull();
+    expect(respondido.resposta).toBe('conforme');
+    expect(local.observacoes).toBe('Observação geral');
   });
 
   it('modelo Sim/Não/N/A usa o tipo de serviço e dispensa observação por item', async () => {

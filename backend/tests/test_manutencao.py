@@ -211,7 +211,9 @@ def test_manutencao_veiculo_inexistente(manutencao_client):
 
 def test_manutencao_vinculada_a_titulo_contas_pagar(manutencao_client, db_fake):
     veiculo_id = _criar_veiculo(manutencao_client)
-    db_fake._dados["contas_pagar"].append({"id": 501, "codigo": "CP-2026-0501", "ativo": True})
+    db_fake._dados["contas_pagar"].append(
+        {"id": 501, "codigo": "CP-2026-0501", "ativo": True, "categoria": "MECANICA"}
+    )
 
     resp = manutencao_client.post(
         "/api/manutencao/manutencoes",
@@ -227,6 +229,7 @@ def test_manutencao_vinculada_a_titulo_contas_pagar(manutencao_client, db_fake):
     assert resp.status_code == 201, resp.text
     manut_id = resp.json()["id"]
     assert resp.json()["conta_pagar_id"] == 501
+    assert resp.json()["categoria"] == "MECANICA"
 
     resp = manutencao_client.get("/api/manutencao/manutencoes", params={"conta_pagar_id": 501})
     assert resp.status_code == 200
@@ -235,6 +238,11 @@ def test_manutencao_vinculada_a_titulo_contas_pagar(manutencao_client, db_fake):
     assert lista[0]["id"] == manut_id
     assert lista[0]["veiculo_placa"] == "DEF4321"
     assert lista[0]["veiculo_modelo"] == "Fiat Strada"
+    assert lista[0]["categoria"] == "MECANICA"
+
+    resp = manutencao_client.get(f"/api/manutencao/veiculos/{veiculo_id}/manutencoes")
+    assert resp.status_code == 200
+    assert resp.json()[0]["categoria"] == "MECANICA"
 
     # Edição pela tela de Manutenção (sem enviar conta_pagar_id) preserva o vínculo.
     resp = manutencao_client.put(
@@ -248,6 +256,7 @@ def test_manutencao_vinculada_a_titulo_contas_pagar(manutencao_client, db_fake):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["conta_pagar_id"] == 501
+    assert resp.json()["categoria"] == "MECANICA"
 
     resp = manutencao_client.post(
         "/api/manutencao/manutencoes",

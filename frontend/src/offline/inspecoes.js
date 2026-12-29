@@ -14,6 +14,22 @@ const MAX_FOTOS_CACHE_POR_INSP = 40;
 const MAX_FOTOS_CACHE_TOTAL = 300;
 const TTL_FOTOS_CACHE_MS = 14 * 24 * 60 * 60 * 1000;
 
+// Serializa gravações no mesmo rascunho local. Vários salvamentos automáticos
+// (observação do item, observação geral, resposta, foto) fazem ler-alterar-
+// gravar no mesmo registro; sem a fila, um poderia sobrescrever o outro.
+const _filasInspecao = new Map();
+
+function _enfileirarInspecao(idLocal, tarefa) {
+  const anterior = _filasInspecao.get(idLocal) || Promise.resolve();
+  const execucao = anterior.catch(() => {}).then(tarefa);
+  let cauda;
+  cauda = execucao.catch(() => {}).then(() => {
+    if (_filasInspecao.get(idLocal) === cauda) _filasInspecao.delete(idLocal);
+  });
+  _filasInspecao.set(idLocal, cauda);
+  return execucao;
+}
+
 export const TIPO_RESPOSTA_PADRAO = 'conforme_nao_conforme_na';
 export const RESPOSTAS_POR_TIPO = {
   conforme_nao_conforme_na: ['conforme', 'nao_conforme', 'na'],
@@ -463,96 +479,104 @@ export async function criarInspecaoLocal(form) {
   return registro;
 }
 
-export async function atualizarMetadadosLocal(idLocal, campos) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) throw new Error('Inspeção local não encontrada.');
-  if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
-  const atualizado = {
-    ...registro,
-    ...campos,
-    pendente_sync: true,
-    sync_estado: 'pendente',
-    atualizado_em: new Date().toISOString(),
-  };
-  await dbPut('insp_inspecoes', atualizado);
-  return atualizado;
-}
-
-export async function salvarRespostaLocal(idLocal, classificacao, resposta, observacao, geolocalizacao) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) throw new Error('Inspeção local não encontrada.');
-  if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
-  const tipo = registro.tipo_resposta || TIPO_RESPOSTA_PADRAO;
-  if (!RESPOSTAS_POR_TIPO[tipo]?.includes(resposta)) {
-    throw new Error(`Resposta inválida para o formato ${tipo}.`);
-  }
-  const itens = (registro.itens || []).map((item) =>
-    item.classificacao === classificacao
-      ? {
-          ...item,
-          resposta,
-          observacao: observacao || null,
-          geolocalizacao: geolocalizacao || item.geolocalizacao || null,
-        }
-      : item,
-  );
-  await dbPut('insp_inspecoes', {
-    ...registro,
-    itens,
-    pendente_sync: true,
-    sync_estado: 'pendente',
-    atualizado_em: new Date().toISOString(),
+export function atualizarMetadadosLocal(idLocal, campos) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) throw new Error('Inspeção local não encontrada.');
+    if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
+    const atualizado = {
+      ...registro,
+      ...campos,
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      atualizado_em: new Date().toISOString(),
+    };
+    await dbPut('insp_inspecoes', atualizado);
+    return atualizado;
   });
 }
 
-export async function salvarObservacaoLocal(idLocal, classificacao, observacao, itemLocalId = null) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) throw new Error('Inspeção local não encontrada.');
-  if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
-  const alvo = (item) => (
-    itemLocalId ? item.item_local_id === itemLocalId : item.classificacao === classificacao
-  );
-  const itens = (registro.itens || []).map((item) => (
-    alvo(item) ? { ...item, observacao: observacao || null } : item
-  ));
-  await dbPut('insp_inspecoes', {
-    ...registro,
-    itens,
-    pendente_sync: true,
-    sync_estado: 'pendente',
-    atualizado_em: new Date().toISOString(),
+export function salvarRespostaLocal(idLocal, classificacao, resposta, observacao, geolocalizacao) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) throw new Error('Inspeção local não encontrada.');
+    if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
+    const tipo = registro.tipo_resposta || TIPO_RESPOSTA_PADRAO;
+    if (!RESPOSTAS_POR_TIPO[tipo]?.includes(resposta)) {
+      throw new Error(`Resposta inválida para o formato ${tipo}.`);
+    }
+    const itens = (registro.itens || []).map((item) =>
+      item.classificacao === classificacao
+        ? {
+            ...item,
+            resposta,
+            observacao: observacao || null,
+            geolocalizacao: geolocalizacao || item.geolocalizacao || null,
+          }
+        : item,
+    );
+    await dbPut('insp_inspecoes', {
+      ...registro,
+      itens,
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      atualizado_em: new Date().toISOString(),
+    });
   });
 }
 
-export async function registrarFotoLocal({ idLocal, classificacao, arquivo, capturado_em, geolocalizacao }) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) throw new Error('Inspeção local não encontrada.');
-  if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
-  const foto = {
-    id_local: novoId('foto'),
-    inspecao_id_local: idLocal,
-    classificacao,
-    arquivo: {
-      nome: arquivo?.name || 'foto.jpg',
-      tipo: arquivo?.type || 'image/jpeg',
-      blob: arquivo,
-    },
-    capturado_em: capturado_em || new Date().toISOString(),
-    geolocalizacao: geolocalizacao || null,
-    status: 'pendente',
-    id_servidor: null,
-    erro: null,
-    tentativas: 0,
-    criado_em: new Date().toISOString(),
-  };
-  await dbPut('insp_fotos', foto);
-  await dbPut('insp_inspecoes', {
-    ...registro,
-    pendente_sync: true,
-    sync_estado: 'pendente',
-    atualizado_em: new Date().toISOString(),
+export function salvarObservacaoLocal(idLocal, classificacao, observacao, itemLocalId = null) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) throw new Error('Inspeção local não encontrada.');
+    if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
+    const alvo = (item) => (
+      itemLocalId ? item.item_local_id === itemLocalId : item.classificacao === classificacao
+    );
+    const itens = (registro.itens || []).map((item) => (
+      alvo(item) ? { ...item, observacao: observacao || null } : item
+    ));
+    await dbPut('insp_inspecoes', {
+      ...registro,
+      itens,
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      atualizado_em: new Date().toISOString(),
+    });
   });
-  return { ...foto, url_temporaria: _urlFotoLocal(foto), pendente: true };
+}
+
+export function registrarFotoLocal({ idLocal, classificacao, arquivo, capturado_em, geolocalizacao }) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) throw new Error('Inspeção local não encontrada.');
+    if (registro.status !== 'rascunho') throw new Error('A inspeção já foi encerrada.');
+    const foto = {
+      id_local: novoId('foto'),
+      inspecao_id_local: idLocal,
+      classificacao,
+      arquivo: {
+        nome: arquivo?.name || 'foto.jpg',
+        tipo: arquivo?.type || 'image/jpeg',
+        blob: arquivo,
+      },
+      capturado_em: capturado_em || new Date().toISOString(),
+      geolocalizacao: geolocalizacao || null,
+      status: 'pendente',
+      id_servidor: null,
+      erro: null,
+      tentativas: 0,
+      criado_em: new Date().toISOString(),
+    };
+    await dbPut('insp_fotos', foto);
+    await dbPut('insp_inspecoes', {
+      ...registro,
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      atualizado_em: new Date().toISOString(),
+    });
+    return { ...foto, url_temporaria: _urlFotoLocal(foto), pendente: true };
+  });
 }
 
 export async function removerFotoLocal(idFoto) {
@@ -585,34 +609,36 @@ export function pendenciasLocais(registro) {
   return pendencias;
 }
 
-export async function finalizarInspecaoLocal(idLocal) {
-  const completa = await obterInspecaoLocal(idLocal);
-  if (!completa) throw new Error('Inspeção local não encontrada.');
-  if (completa.status !== 'rascunho') return completa;
-  const pendencias = pendenciasLocais(completa);
-  if (pendencias.length) {
-    throw new Error(`Checklist incompleto: ${pendencias.slice(0, 6).join('; ')}`);
-  }
-  const atualizado = {
-    ...completa,
-    status: 'concluida',
-    finalizada_em: new Date().toISOString(),
-    pendente_sync: true,
-    sync_estado: 'pendente',
-    atualizado_em: new Date().toISOString(),
-  };
-  // Remove as fotos hidratadas (URLs de objeto) antes de gravar o registro.
-  delete atualizado.fotos_sincronizadas;
-  await dbPut('insp_inspecoes', {
-    ...atualizado,
-    itens: (completa.itens || []).map((item) => ({
-      ...item,
-      fotos: (item.fotos || [])
-        .filter((f) => f.id_servidor)
-        .map(({ url_temporaria, url_cache, ...foto }) => foto),
-    })),
+export function finalizarInspecaoLocal(idLocal) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const completa = await obterInspecaoLocal(idLocal);
+    if (!completa) throw new Error('Inspeção local não encontrada.');
+    if (completa.status !== 'rascunho') return completa;
+    const pendencias = pendenciasLocais(completa);
+    if (pendencias.length) {
+      throw new Error(`Checklist incompleto: ${pendencias.slice(0, 6).join('; ')}`);
+    }
+    const atualizado = {
+      ...completa,
+      status: 'concluida',
+      finalizada_em: new Date().toISOString(),
+      pendente_sync: true,
+      sync_estado: 'pendente',
+      atualizado_em: new Date().toISOString(),
+    };
+    // Remove as fotos hidratadas (URLs de objeto) antes de gravar o registro.
+    delete atualizado.fotos_sincronizadas;
+    await dbPut('insp_inspecoes', {
+      ...atualizado,
+      itens: (completa.itens || []).map((item) => ({
+        ...item,
+        fotos: (item.fotos || [])
+          .filter((f) => f.id_servidor)
+          .map(({ url_temporaria, url_cache, ...foto }) => foto),
+      })),
+    });
+    return atualizado;
   });
-  return atualizado;
 }
 
 async function _removerInspecaoLocal(idLocal) {
@@ -713,46 +739,52 @@ export async function descartarPendenciaInspecao(tipo, id) {
   });
 }
 
-export async function salvarErroSync(idLocal, erro) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) return;
-  await dbPut('insp_inspecoes', {
-    ...registro,
-    pendente_sync: true,
-    sync_estado: 'erro',
-    sync_erro: erro,
+export function salvarErroSync(idLocal, erro) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) return;
+    await dbPut('insp_inspecoes', {
+      ...registro,
+      pendente_sync: true,
+      sync_estado: 'erro',
+      sync_erro: erro,
+    });
   });
 }
 
-export async function marcarInspecaoSincronizada(idLocal, { idServidor, codigo, manterPendente = false } = {}) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) return;
-  await dbPut('insp_inspecoes', {
-    ...registro,
-    id_servidor: idServidor || registro.id_servidor,
-    codigo: codigo || registro.codigo,
-    ...(manterPendente
-      ? {}
-      : {
-          pendente_sync: false,
-          sync_estado: 'sincronizada',
-          sync_erro: null,
-          atualizado_em: new Date().toISOString(),
-        }),
+export function marcarInspecaoSincronizada(idLocal, { idServidor, codigo, manterPendente = false } = {}) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) return;
+    await dbPut('insp_inspecoes', {
+      ...registro,
+      id_servidor: idServidor || registro.id_servidor,
+      codigo: codigo || registro.codigo,
+      ...(manterPendente
+        ? {}
+        : {
+            pendente_sync: false,
+            sync_estado: 'sincronizada',
+            sync_erro: null,
+            atualizado_em: new Date().toISOString(),
+          }),
+    });
   });
 }
 
-export async function marcarFotosDoItemSincronizadas(idLocal, mapa) {
-  const registro = await dbGet('insp_inspecoes', idLocal);
-  if (!registro) return;
-  const fotos = (registro.itens || []).map((item) => ({
-    ...item,
-    fotos: (item.fotos || []).map((foto) => {
-      const novo = mapa[foto.id_local];
-      return novo ? { ...foto, id_servidor: novo, pendente: false } : foto;
-    }),
-  }));
-  await dbPut('insp_inspecoes', { ...registro, itens: fotos });
+export function marcarFotosDoItemSincronizadas(idLocal, mapa) {
+  return _enfileirarInspecao(idLocal, async () => {
+    const registro = await dbGet('insp_inspecoes', idLocal);
+    if (!registro) return;
+    const fotos = (registro.itens || []).map((item) => ({
+      ...item,
+      fotos: (item.fotos || []).map((foto) => {
+        const novo = mapa[foto.id_local];
+        return novo ? { ...foto, id_servidor: novo, pendente: false } : foto;
+      }),
+    }));
+    await dbPut('insp_inspecoes', { ...registro, itens: fotos });
+  });
 }
 
 export async function dispositivoAtual() {

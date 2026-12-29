@@ -12,6 +12,31 @@ import { useFetchState } from '../hooks/useFetchState';
 import { usePaginacao } from '../hooks/usePaginacao';
 import ModalManutencao from '../components/manutencao/ModalManutencao';
 
+const CATEGORIAS_FILTRO_MANUTENCAO = [
+  { valor: 'MECANICA', rotulo: 'Mecânica' },
+  { valor: 'COMBUSTIVEL', rotulo: 'Combustível' },
+  { valor: 'BORRACHARIA', rotulo: 'Borracharia' },
+];
+
+const ROTULOS_CATEGORIA_MANUTENCAO = {
+  MECANICA: 'Mecânica',
+  COMBUSTIVEL: 'Combustível',
+  BORRACHARIA: 'Borracharia',
+  'ALIMENTAÇÃO': 'Alimentação',
+  'MATERIAL ESCRITORIO': 'Material Escritório',
+  'MATERIAL CONSTRUÇÃO': 'Material Construção',
+  'EPI/EPC': 'EPI/EPC',
+  'MATERIAL OBRAS': 'Material Obras',
+  IMPOSTO: 'Imposto',
+  PROJETOS: 'Projetos',
+  'DETONAÇÕES': 'Detonações',
+  OUTROS: 'Outros',
+};
+
+function rotuloCategoriaManutencao(categoria) {
+  return ROTULOS_CATEGORIA_MANUTENCAO[categoria] || categoria || 'Sem categoria';
+}
+
 const EQUIPAMENTO_INICIAL = {
   equipamento: '',
   quantidade: 1,
@@ -49,9 +74,10 @@ function Manutencao() {
   const manutLista = useFetchState();
   const [manutModal, setManutModal] = useState(null);
 
-  // Filtro por período (relatório de manutenções)
+  // Filtros do relatório de manutenções (período e categoria)
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
+  const [filtroCategoria, setFiltroCategoria] = useState('');
 
   // Equipamentos
   const [equipamentos, setEquipamentos] = useState([]);
@@ -104,14 +130,23 @@ function Manutencao() {
     return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   };
 
-  // Manutenções filtradas pelo período informado (data_servico em YYYY-MM-DD)
+  // Manutenções filtradas por período (data_servico em YYYY-MM-DD) e categoria
+  // (categoria do título de Contas a Pagar vinculado à manutenção).
   const manutencoesFiltradas = manutencoes.filter((m) => {
     if (dataInicio && m.data_servico < dataInicio) return false;
     if (dataFim && m.data_servico > dataFim) return false;
+    if (filtroCategoria === 'SEM_CATEGORIA') return !m.categoria;
+    if (filtroCategoria && m.categoria !== filtroCategoria) return false;
     return true;
   });
   const totalPeriodo = manutencoesFiltradas.reduce((soma, m) => soma + (Number(m.valor) || 0), 0);
-  const periodoAtivo = Boolean(dataInicio || dataFim);
+  const filtroAtivo = Boolean(dataInicio || dataFim || filtroCategoria);
+  const categoriasFiltro = [...CATEGORIAS_FILTRO_MANUTENCAO];
+  for (const m of manutencoes) {
+    if (m.categoria && !categoriasFiltro.some((c) => c.valor === m.categoria)) {
+      categoriasFiltro.push({ valor: m.categoria, rotulo: rotuloCategoriaManutencao(m.categoria) });
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Veículos
@@ -762,7 +797,7 @@ function Manutencao() {
                 aba === 'manutencoes' ? 'text-primary-700 border-primary-600 bg-primary-50/50' : 'text-slate-500 border-transparent hover:text-slate-700'
               }`}
             >
-              <span className="flex items-center gap-2"><Wrench size={15} /> Manutenções ({periodoAtivo ? manutencoesFiltradas.length : manutencoes.length})</span>
+              <span className="flex items-center gap-2"><Wrench size={15} /> Manutenções ({filtroAtivo ? manutencoesFiltradas.length : manutencoes.length})</span>
             </button>
             <button
               onClick={() => setAba('equipamentos')}
@@ -804,13 +839,30 @@ function Manutencao() {
                     className={inputCls}
                   />
                 </div>
-                {periodoAtivo && (
+                <div className="flex flex-col">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Categoria</label>
+                  <select
+                    value={filtroCategoria}
+                    onChange={(e) => setFiltroCategoria(e.target.value)}
+                    className={inputCls}
+                    aria-label="Filtrar manutenções por categoria"
+                  >
+                    <option value="">Todas as categorias</option>
+                    {categoriasFiltro.map((categoria) => (
+                      <option key={categoria.valor} value={categoria.valor}>
+                        {categoria.rotulo}
+                      </option>
+                    ))}
+                    <option value="SEM_CATEGORIA">Sem categoria</option>
+                  </select>
+                </div>
+                {filtroAtivo && (
                   <button
                     type="button"
-                    onClick={() => { setDataInicio(''); setDataFim(''); }}
+                    onClick={() => { setDataInicio(''); setDataFim(''); setFiltroCategoria(''); }}
                     className="px-3 py-2.5 min-h-11 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
                   >
-                    Limpar período
+                    Limpar filtros
                   </button>
                 )}
                 <div className="flex-1" />
@@ -847,8 +899,8 @@ function Manutencao() {
               ) : manutencoesFiltradas.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10 text-center text-slate-400">
                   <Wrench className="mx-auto mb-3 text-slate-300" size={40} />
-                  <p className="font-semibold mt-2">Nenhuma manutenção no período selecionado.</p>
-                  <p className="text-xs mt-1">Ajuste as datas ou limpe o filtro para ver o histórico completo.</p>
+                  <p className="font-semibold mt-2">Nenhuma manutenção encontrada com os filtros selecionados.</p>
+                  <p className="text-xs mt-1">Ajuste o período, a categoria ou limpe os filtros para ver o histórico completo.</p>
                 </div>
               ) : (
                 manutencoesFiltradas.map((m) => (
@@ -858,6 +910,11 @@ function Manutencao() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-slate-900 text-sm">{m.tipo}</p>
+                          {m.categoria && (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold">
+                              {rotuloCategoriaManutencao(m.categoria)}
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
                             {formatDateBR(m.data_servico)}
                           </span>
@@ -1093,6 +1150,12 @@ function Manutencao() {
               <span className="font-bold">Período:</span>{' '}
               {dataInicio ? formatDateBR(dataInicio) : 'Início'} até {dataFim ? formatDateBR(dataFim) : 'Hoje'}
             </p>
+            <p className="text-sm">
+              <span className="font-bold">Categoria:</span>{' '}
+              {filtroCategoria
+                ? (filtroCategoria === 'SEM_CATEGORIA' ? 'Sem categoria' : rotuloCategoriaManutencao(filtroCategoria))
+                : 'Todas'}
+            </p>
             {veiculoSelecionado.observacao && <p className="text-sm text-slate-600">{veiculoSelecionado.observacao}</p>}
           </div>
           <table className="w-full border-collapse text-sm">
@@ -1109,7 +1172,7 @@ function Manutencao() {
             <tbody>
               {manutencoesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-4 text-center text-slate-400">Nenhuma manutenção no período.</td>
+                  <td colSpan="6" className="py-4 text-center text-slate-400">Nenhuma manutenção com os filtros selecionados.</td>
                 </tr>
               ) : (
                 manutencoesFiltradas.map((m, i) => (
@@ -1118,6 +1181,9 @@ function Manutencao() {
                     <td className="py-2">{formatDateBR(m.data_servico)}</td>
                     <td className="py-2">
                       <span className="font-bold">{m.tipo}</span>
+                      {m.categoria && (
+                        <div className="text-xs text-slate-500">Categoria: {rotuloCategoriaManutencao(m.categoria)}</div>
+                      )}
                       {m.descricao && <div className="text-xs text-slate-600 mt-0.5">{m.descricao}</div>}
                       {m.observacao && <div className="text-xs text-slate-400 italic">{m.observacao}</div>}
                     </td>

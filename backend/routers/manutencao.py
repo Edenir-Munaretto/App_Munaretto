@@ -74,6 +74,8 @@ class ManutencaoCreate(BaseModel):
 class ManutencaoResponse(ManutencaoCreate):
     id: int
     created_at: str | None = None
+    # Categoria do título de Contas a Pagar vinculado (para filtro/relatório).
+    categoria: str | None = None
     veiculo_modelo: str | None = None
     veiculo_placa: str | None = None
 
@@ -142,6 +144,49 @@ def _conta_pagar_existe(db, conta_pagar_id: int) -> bool:
     if not resp.data:
         return False
     return resp.data[0].get("ativo", True) is not False
+
+
+def _enriquecer_manutencoes(db, dados: list[dict], incluir_veiculo: bool = False) -> list[dict]:
+    """Anexa a categoria do título de origem e (opcionalmente) os dados do veículo."""
+    if not dados:
+        return []
+    conta_ids = sorted({m.get("conta_pagar_id") for m in dados if m.get("conta_pagar_id") is not None})
+    categorias: dict[int, str | None] = {}
+    if conta_ids:
+        for titulo in (
+            db.table("contas_pagar")
+            .select("id, categoria")
+            .in_("id", conta_ids)
+            .execute()
+            .data
+            or []
+        ):
+            categorias[titulo["id"]] = titulo.get("categoria")
+    veiculos: dict[int, dict] = {}
+    if incluir_veiculo:
+        veiculo_ids = sorted({m.get("veiculo_id") for m in dados if m.get("veiculo_id") is not None})
+        if veiculo_ids:
+            for veiculo in (
+                db.table("veiculos")
+                .select("id, modelo, placa")
+                .in_("id", veiculo_ids)
+                .execute()
+                .data
+                or []
+            ):
+                veiculos[veiculo["id"]] = veiculo
+    resultado = []
+    for manut in dados:
+        veiculo = veiculos.get(manut.get("veiculo_id")) or {}
+        resultado.append(
+            {
+                **manut,
+                "categoria": categorias.get(manut.get("conta_pagar_id")),
+                "veiculo_modelo": veiculo.get("modelo"),
+                "veiculo_placa": veiculo.get("placa"),
+            }
+        )
+    return resultado
 
 
 def _placa_duplicada(db, placa: str, ignorar_id: int | None = None) -> bool:
@@ -336,7 +381,7 @@ def listar_manutencoes(veiculo_id: int, db=Depends(get_supabase)):
             raise HTTPException(status_code=404, detail="Veículo não encontrado")
         dados = db.table("manutencoes").select("*").eq("veiculo_id", veiculo_id).execute().data
         dados.sort(key=lambda m: str(m.get("data_servico", "")), reverse=True)
-        return dados
+        return _enriquecer_manutencoes(db, dados, incluir_veiculo=True)
     except HTTPException:
         raise
     except Exception:
@@ -360,29 +405,7 @@ def listar_manutencoes_vinculadas(
             or []
         )
         dados.sort(key=lambda m: str(m.get("data_servico", "")), reverse=True)
-        veiculo_ids = sorted({m.get("veiculo_id") for m in dados if m.get("veiculo_id") is not None})
-        veiculos: dict[int, dict] = {}
-        if veiculo_ids:
-            for v in (
-                db.table("veiculos")
-                .select("id, modelo, placa")
-                .in_("id", veiculo_ids)
-                .execute()
-                .data
-                or []
-            ):
-                veiculos[v["id"]] = v
-        resultado = []
-        for m in dados:
-            veiculo = veiculos.get(m.get("veiculo_id")) or {}
-            resultado.append(
-                {
-                    **m,
-                    "veiculo_modelo": veiculo.get("modelo"),
-                    "veiculo_placa": veiculo.get("placa"),
-                }
-            )
-        return resultado
+        return _enriquecer_manutencoes(db, dados, incluir_veiculo=True)
     except Exception:
         logger.exception("Erro ao listar manutenções vinculadas")
         raise HTTPException(status_code=500, detail="Erro ao listar manutenções vinculadas") from None
@@ -400,7 +423,7 @@ def cadastrar_manutencao(manut: ManutencaoCreate, db=Depends(get_supabase)):
         resp = db.table("manutencoes").insert(data).execute()
         if not resp.data:
             raise HTTPException(status_code=500, detail="Falha ao registrar manutenção.")
-        return resp.data[0]
+        return _enriquecer_manutencoes(db, resp.data, incluir_veiculo=True)[0]
     except HTTPException:
         raise
     except Exception:
@@ -430,7 +453,7 @@ def atualizar_manutencao(registro_id: int, manut: ManutencaoCreate, db=Depends(g
         resp = db.table("manutencoes").update(data).eq("id", registro_id).execute()
         if not resp.data:
             raise HTTPException(status_code=500, detail="Falha ao atualizar manutenção.")
-        return resp.data[0]
+        return _enriquecer_manutencoes(db, resp.data, incluir_veiculo=True)[0]
     except HTTPException:
         raise
     except Exception:
