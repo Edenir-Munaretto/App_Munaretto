@@ -34,10 +34,6 @@ class FluxoCaixaResponse(FluxoCaixaCreate):
     data_registro: str
 
 
-def format_currency_br(val: float) -> str:
-    return f"{val:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
 @router.get("/", response_model=list[FluxoCaixaResponse])
 def listar_fluxos(db=Depends(get_supabase)):
     """Lista todos os fechamentos de fluxo de caixa registrados."""
@@ -163,24 +159,24 @@ def obter_relatorio_pdf(
 
         row = response.data[0]
 
-        # Estrutura dados formatados no padrão BR para o gerador de PDF
+        # O gerador de PDF formata todos os valores em R$ (padrão brasileiro).
         dados_usinas = {
-            "Rendimento Usina 01": format_currency_br(row["rendimento_usina1"]),
-            "Rendimento Usina 02": format_currency_br(row["rendimento_usina2"]),
-            "Rendimento Usina 03": format_currency_br(row["rendimento_usina3"]),
+            "Rendimento Usina 01": row["rendimento_usina1"],
+            "Rendimento Usina 02": row["rendimento_usina2"],
+            "Rendimento Usina 03": row["rendimento_usina3"],
         }
 
         dados_despesas = {
-            "Contabilidade": format_currency_br(row["despesa_contabilidade"]),
-            "Internet": format_currency_br(row["despesa_internet"]),
-            "Lavagem Usinas": format_currency_br(row["despesa_lavagem"]),
-            "Manutenção": format_currency_br(row["despesa_manutencao"]),
-            "Impostos": format_currency_br(row["despesa_imposto"]),
-            "Seguro/Taxas": format_currency_br(row["despesa_taxa"]),
-            "Diversas": format_currency_br(row["despesa_diversas"]),
+            "Contabilidade": row["despesa_contabilidade"],
+            "Internet": row["despesa_internet"],
+            "Lavagem Usinas": row["despesa_lavagem"],
+            "Manutenção": row["despesa_manutencao"],
+            "Impostos": row["despesa_imposto"],
+            "Seguro/Taxas": row["despesa_taxa"],
+            "Diversas": row["despesa_diversas"],
         }
 
-        total_liquido_str = format_currency_br(row["total_liquido"])
+        total_liquido = row["total_liquido"]
         mes_ref = row["mes_referencia"]
 
         if socio:
@@ -188,10 +184,10 @@ def obter_relatorio_pdf(
             if socio not in valid_socios:
                 raise HTTPException(status_code=400, detail=f"Sócio inválido. Escolha entre: {', '.join(valid_socios)}")
 
-            caminho_pdf = gerar_pdf_socio_especifico(socio, mes_ref, dados_usinas, dados_despesas, total_liquido_str)
+            caminho_pdf = gerar_pdf_socio_especifico(socio, mes_ref, dados_usinas, dados_despesas, total_liquido)
             nome_download = f"Relatorio_{socio}_{mes_ref.replace('/', '-')}.pdf"
         else:
-            caminho_pdf = gerar_pdf_mensal(mes_ref, dados_usinas, dados_despesas, total_liquido_str)
+            caminho_pdf = gerar_pdf_mensal(mes_ref, dados_usinas, dados_despesas, total_liquido)
             nome_download = f"Relatorio_Geral_{mes_ref.replace('/', '-')}.pdf"
 
         if not os.path.exists(caminho_pdf):

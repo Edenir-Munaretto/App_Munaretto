@@ -13,6 +13,7 @@ from utils.documentos_financeiros import (
     normalizar_texto,
     rotulo_acao,
 )
+from utils.moeda import formatar_moeda_br
 from utils.paginacao import ler_paginado
 
 TIPOS_RELATORIO = (
@@ -84,9 +85,7 @@ def _fmt_data_br(valor) -> str:
 
 
 def _fmt_moeda_br(valor) -> str:
-    numero = dados.decimal_valor(valor)
-    texto = f"{numero:,.2f}"
-    return "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    return formatar_moeda_br(dados.decimal_valor(valor))
 
 
 def _fmt_datahora_br(valor) -> str:

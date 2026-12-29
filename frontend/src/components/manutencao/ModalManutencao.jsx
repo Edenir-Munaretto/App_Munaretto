@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { API_URL, apiFetch, erroDaResposta } from '../../api';
+import CampoMoeda from '../CampoMoeda';
+import { parseDecimalBR } from '../../utils/numeros';
+import { valorInicialMoeda } from '../../utils/moeda';
 
 export const MANUTENCAO_INICIAL = {
   tipo: '',
@@ -32,15 +35,19 @@ function montarFormInicial(manutencao, valoresIniciais, tipoPadrao) {
       descricao: manutencao.descricao || '',
       data_servico: manutencao.data_servico || '',
       oficina: manutencao.oficina || '',
-      valor: manutencao.valor != null ? manutencao.valor : '',
+      valor: valorInicialMoeda(manutencao.valor),
       km_odometro: manutencao.km_odometro != null ? manutencao.km_odometro : '',
       observacao: manutencao.observacao || '',
     };
   }
+  const iniciais = valoresIniciais || {};
   return {
     ...MANUTENCAO_INICIAL,
     tipo: tipoPadrao || 'Manutenção',
-    ...(valoresIniciais || {}),
+    ...iniciais,
+    ...(iniciais.valor !== undefined
+      ? { valor: valorInicialMoeda(iniciais.valor) }
+      : {}),
   };
 }
 
@@ -86,7 +93,7 @@ export default function ModalManutencao({
         descricao: form.descricao || null,
         data_servico: form.data_servico,
         oficina: form.oficina || null,
-        valor: form.valor === '' ? 0 : Number(form.valor),
+        valor: parseDecimalBR(form.valor),
         km_odometro: form.km_odometro === '' ? null : Number(form.km_odometro),
         observacao: form.observacao || null,
       };
@@ -186,14 +193,10 @@ export default function ModalManutencao({
               </div>
               <div className="space-y-1.5 min-w-0">
                 <label className="block text-xs font-bold text-slate-700">Valor (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
+                <CampoMoeda
                   name="valor"
-                  value={form.valor}
-                  onChange={(e) => alterar('valor', e.target.value)}
-                  placeholder="0,00"
+                  valor={form.valor}
+                  onChange={(valor) => alterar('valor', valor)}
                   className={inputCls}
                 />
               </div>

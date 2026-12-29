@@ -3,7 +3,9 @@ import { LineChart, Plus, Trash2, FileDown, Check, AlertTriangle, Calculator, Us
 import { API_URL, apiFetch } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
+import CampoMoeda from '../components/CampoMoeda';
 import { useFetchState } from '../hooks/useFetchState';
+import { formatarMoeda } from '../utils/moeda';
 
 function FluxoCaixa() {
   const [closings, setClosings] = useState([]);
@@ -68,7 +70,14 @@ function FluxoCaixa() {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'mes_referencia' ? value : parseFloat(value) || 0
+      [name]: value
+    }));
+  };
+
+  const alterarValor = (name, valor) => {
+    setFormData(prev => ({
+      ...prev,
+      [name]: valor === '' ? 0 : Number(valor) || 0
     }));
   };
 
@@ -211,9 +220,7 @@ function FluxoCaixa() {
     }
   };
 
-  const formatBRL = (val) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
-  };
+  const formatBRL = formatarMoeda;
 
   return (
     <div className="space-y-6 relative">
@@ -289,13 +296,11 @@ function FluxoCaixa() {
                 ].map((field) => (
                   <div key={field.name} className="flex justify-between items-center gap-4">
                     <label className="text-xs font-bold text-slate-600">{field.label}</label>
-                    <input
-                      type="number"
+                    <CampoMoeda
                       name={field.name}
-                      step="0.01"
-                      value={formData[field.name]}
-                      onChange={handleInputChange}
-                      className="w-28 px-2 py-1 text-right text-xs border border-slate-200 rounded bg-white font-semibold text-emerald-800"
+                      valor={formData[field.name]}
+                      onChange={(valor) => alterarValor(field.name, valor)}
+                      className="w-36 px-2 py-1 text-right text-xs border border-slate-200 rounded bg-white font-semibold text-emerald-800"
                     />
                   </div>
                 ))}
@@ -319,13 +324,11 @@ function FluxoCaixa() {
                 ].map((field) => (
                   <div key={field.name} className="flex justify-between items-center gap-4">
                     <label className="text-xs font-bold text-slate-600">{field.label}</label>
-                    <input
-                      type="number"
+                    <CampoMoeda
                       name={field.name}
-                      step="0.01"
-                      value={formData[field.name]}
-                      onChange={handleInputChange}
-                      className="w-28 px-2 py-1 text-right text-xs border border-slate-200 rounded bg-white font-semibold text-rose-850"
+                      valor={formData[field.name]}
+                      onChange={(valor) => alterarValor(field.name, valor)}
+                      className="w-36 px-2 py-1 text-right text-xs border border-slate-200 rounded bg-white font-semibold text-rose-850"
                     />
                   </div>
                 ))}

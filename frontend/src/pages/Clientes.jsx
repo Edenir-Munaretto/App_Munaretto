@@ -3,7 +3,20 @@ import { Search, Plus, Edit2, Trash2, Check, AlertTriangle, Users, ChevronLeft, 
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
+import CampoMoeda from '../components/CampoMoeda';
 import { useFetchState } from '../hooks/useFetchState';
+import { parseDecimalBR } from '../utils/numeros';
+import { formatarMoeda, formatarNumeroBR, valorInicialMoeda } from '../utils/moeda';
+
+function formatarMoedaCliente(valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === '') return '-';
+  return formatarMoeda(parseDecimalBR(valor));
+}
+
+function valorClienteParaPayload(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  return formatarNumeroBR(valor);
+}
 
 function Clientes() {
   const [clientes, setClientes] = useState([]);
@@ -92,8 +105,8 @@ function Clientes() {
       cidade: cliente.cidade || '',
       cep: cliente.cep || '',
       nota_ps: cliente.nota_ps || '',
-      valor_da_obra: cliente.valor_da_obra || '',
-      valor_de_devolucao: cliente.valor_de_devolucao || ''
+      valor_da_obra: valorInicialMoeda(cliente.valor_da_obra),
+      valor_de_devolucao: valorInicialMoeda(cliente.valor_de_devolucao)
     });
     setShowModal(true);
   };
@@ -118,7 +131,11 @@ function Clientes() {
       const res = await apiFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          ...formData,
+          valor_da_obra: valorClienteParaPayload(formData.valor_da_obra),
+          valor_de_devolucao: valorClienteParaPayload(formData.valor_de_devolucao)
+        })
       });
 
       const resData = await res.json();
@@ -259,7 +276,7 @@ function Clientes() {
                     <td className="px-3 py-3 md:px-6 md:py-4 font-mono text-xs">{c.cpf_cnpj}</td>
                     <td className="px-3 py-3 md:px-6 md:py-4 truncate max-w-[200px]">{c.endereco}</td>
                     <td className="px-3 py-3 md:px-6 md:py-4">{c.cidade || '-'}</td>
-                    <td className="px-3 py-3 md:px-6 md:py-4 text-emerald-600 font-semibold">{c.valor_da_obra ? `R$ ${c.valor_da_obra}` : '-'}</td>
+                    <td className="px-3 py-3 md:px-6 md:py-4 text-emerald-600 font-semibold">{formatarMoedaCliente(c.valor_da_obra)}</td>
                     <td className="px-3 py-3 md:px-6 md:py-4">
                       <div className="flex justify-center items-center gap-2">
                         <button
@@ -319,7 +336,7 @@ function Clientes() {
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs">
                     {c.cidade && <span className="text-slate-500">📍 {c.cidade}</span>}
                     <span className="text-emerald-600 font-semibold">
-                      {c.valor_da_obra ? `R$ ${c.valor_da_obra}` : '-'}
+                      {formatarMoedaCliente(c.valor_da_obra)}
                     </span>
                   </div>
                 </div>
@@ -499,12 +516,10 @@ function Clientes() {
                   {/* Valor da Obra */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Valor da Obra (R$)</label>
-                    <input
-                      type="text"
+                    <CampoMoeda
                       name="valor_da_obra"
-                      value={formData.valor_da_obra}
-                      onChange={handleInputChange}
-                      placeholder="Ex: 25.000,00"
+                      valor={formData.valor_da_obra}
+                      onChange={(valor) => setFormData(prev => ({ ...prev, valor_da_obra: valor }))}
                       className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold text-emerald-700"
                     />
                   </div>
@@ -512,12 +527,10 @@ function Clientes() {
                   {/* Valor de Devolução */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Valor de Devolução (R$)</label>
-                    <input
-                      type="text"
+                    <CampoMoeda
                       name="valor_de_devolucao"
-                      value={formData.valor_de_devolucao}
-                      onChange={handleInputChange}
-                      placeholder="Ex: 500,00"
+                      valor={formData.valor_de_devolucao}
+                      onChange={(valor) => setFormData(prev => ({ ...prev, valor_de_devolucao: valor }))}
                       className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold text-amber-700"
                     />
                   </div>
@@ -639,8 +652,8 @@ function ModalObrasCliente({ cliente, onFechar, showToast }) {
       endereco: obra.endereco || '',
       cidade: obra.cidade || '',
       cep: obra.cep || '',
-      valor_da_obra: obra.valor_da_obra || '',
-      valor_de_devolucao: obra.valor_de_devolucao || ''
+      valor_da_obra: valorInicialMoeda(obra.valor_da_obra),
+      valor_de_devolucao: valorInicialMoeda(obra.valor_de_devolucao)
     });
     setFormAberto(true);
   };
@@ -659,7 +672,11 @@ function ModalObrasCliente({ cliente, onFechar, showToast }) {
       const res = await apiFetch(url, {
         method: editandoId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          ...formData,
+          valor_da_obra: valorClienteParaPayload(formData.valor_da_obra),
+          valor_de_devolucao: valorClienteParaPayload(formData.valor_de_devolucao)
+        })
       });
       const dados = await res.json().catch(() => null);
       if (!res.ok) {
@@ -803,21 +820,19 @@ function ModalObrasCliente({ cliente, onFechar, showToast }) {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Valor da Obra (R$)</label>
-                  <input
-                    type="text"
-                    value={formData.valor_da_obra}
-                    onChange={e => setFormData({ ...formData, valor_da_obra: e.target.value })}
-                    placeholder="Ex: 25.000,00"
+                  <CampoMoeda
+                    name="valor_da_obra"
+                    valor={formData.valor_da_obra}
+                    onChange={(valor) => setFormData({ ...formData, valor_da_obra: valor })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Valor de Devolução (R$)</label>
-                  <input
-                    type="text"
-                    value={formData.valor_de_devolucao}
-                    onChange={e => setFormData({ ...formData, valor_de_devolucao: e.target.value })}
-                    placeholder="Ex: 500,00"
+                  <CampoMoeda
+                    name="valor_de_devolucao"
+                    valor={formData.valor_de_devolucao}
+                    onChange={(valor) => setFormData({ ...formData, valor_de_devolucao: valor })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold text-amber-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
                   />
                 </div>
@@ -873,10 +888,10 @@ function ModalObrasCliente({ cliente, onFechar, showToast }) {
                       )}
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px]">
                         <span className="text-emerald-700 font-bold">
-                          Valor: {obra.valor_da_obra ? `R$ ${obra.valor_da_obra}` : '-'}
+                          Valor: {formatarMoedaCliente(obra.valor_da_obra)}
                         </span>
                         <span className="text-amber-700 font-bold">
-                          Devolução: {obra.valor_de_devolucao ? `R$ ${obra.valor_de_devolucao}` : '-'}
+                          Devolução: {formatarMoedaCliente(obra.valor_de_devolucao)}
                         </span>
                       </div>
                     </div>

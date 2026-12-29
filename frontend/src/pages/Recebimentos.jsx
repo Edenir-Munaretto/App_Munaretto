@@ -3,8 +3,10 @@ import { Search, Plus, Edit2, Trash2, Check, AlertTriangle, Printer, FileCheck2,
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
+import CampoMoeda from '../components/CampoMoeda';
 import { useFetchState } from '../hooks/useFetchState';
 import { parseDecimalBR } from '../utils/numeros';
+import { formatarMoeda, valorInicialMoeda } from '../utils/moeda';
 
 function Recebimentos() {
   const [recebimentos, setRecebimentos] = useState([]);
@@ -234,8 +236,8 @@ function Recebimentos() {
     setFormData({
       nome_cliente: r.nome_cliente || '',
       data_inicio: r.data_inicio || '',
-      valor_da_obra: r.valor_da_obra || 0,
-      valor_de_devolucao: r.valor_de_devolucao || 0,
+      valor_da_obra: valorInicialMoeda(r.valor_da_obra || 0),
+      valor_de_devolucao: valorInicialMoeda(r.valor_de_devolucao || 0),
       pag_cliente: r.pag_cliente || 0,
       emissao_nf: r.emissao_nf || '',
       nota_ps: r.nota_ps || '',
@@ -312,9 +314,7 @@ function Recebimentos() {
     }
   };
 
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
-  };
+  const formatCurrency = formatarMoeda;
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '-';
@@ -983,26 +983,20 @@ function Recebimentos() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Valor da Obra (R$)</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <CampoMoeda
                     name="valor_da_obra"
-                    value={formData.valor_da_obra}
-                    onChange={handleInputChange}
-                    placeholder="Ex: 25.000,00"
+                    valor={formData.valor_da_obra}
+                    onChange={(valor) => setFormData(prev => ({ ...prev, valor_da_obra: valor }))}
                     className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold text-emerald-700"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Valor de Devolução (R$)</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <CampoMoeda
                     name="valor_de_devolucao"
-                    value={formData.valor_de_devolucao}
-                    onChange={handleInputChange}
-                    placeholder="Ex: 500,00"
+                    valor={formData.valor_de_devolucao}
+                    onChange={(valor) => setFormData(prev => ({ ...prev, valor_de_devolucao: valor }))}
                     className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold text-amber-700"
                   />
                 </div>

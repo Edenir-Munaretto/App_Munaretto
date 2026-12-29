@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from auth import UsuarioAutenticado, get_current_user
 from supabase_client import get_supabase
 from utils import contas_pagar_dados as dados_contas_pagar
+from utils.moeda import formatar_moeda_br
 from utils.paginacao import em_lotes
 
 logger = logging.getLogger(__name__)
@@ -288,8 +289,7 @@ def _gerar_lembretes_documentos_veiculos(db) -> None:
 
 
 def _brl_contas_pagar(valor) -> str:
-    texto = f"{float(valor or 0):,.2f}"
-    return "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    return formatar_moeda_br(valor or 0)
 
 
 def _gerar_lembretes_contas_pagar(db) -> None:

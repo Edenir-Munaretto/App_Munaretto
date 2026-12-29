@@ -3,8 +3,10 @@ import { FileText, Plus, Trash2, Edit2, Search, X, Check, AlertTriangle, Printer
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
+import CampoMoeda from '../components/CampoMoeda';
 import { useFetchState } from '../hooks/useFetchState';
 import { parseDecimalBR } from '../utils/numeros';
+import { formatarMoeda } from '../utils/moeda';
 import {
   calcularDivergencia, calcularOutrosIbsCbs, ehPessoaFisica,
   issNaoDescontado, somarTotais, temDivergencia,
@@ -54,9 +56,7 @@ const LABEL_CAMPOS = {
   valor_pago: 'Valor Pago',
 };
 
-function formatCurrency(value) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
-}
+const formatCurrency = formatarMoeda;
 
 function formatDate(dateStr) {
   if (!dateStr) return '-';
@@ -1106,8 +1106,7 @@ function ModalLancamento({ aberto, comprovante, onFechar, onSalvo, mostrarToast 
     ? <p className="text-[10px] text-rose-600 font-bold mt-1">Preencha {LABEL_CAMPOS[campo]}.</p>
     : null;
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
+  const alterarCampo = (name, value) => {
     setFormData(prev => ({ ...prev, [name]: value }));
     setErros(prev => {
       if (!(name in prev)) return prev;
@@ -1115,6 +1114,11 @@ function ModalLancamento({ aberto, comprovante, onFechar, onSalvo, mostrarToast 
       delete novos[name];
       return novos;
     });
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    alterarCampo(name, value);
   };
 
   const handleSubmit = async (e) => {
@@ -1289,37 +1293,31 @@ function ModalLancamento({ aberto, comprovante, onFechar, onSalvo, mostrarToast 
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-750">Valor Total</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <label className="block text-xs font-bold text-slate-750">Valor Total (R$)</label>
+                <CampoMoeda
                   name="valor_total"
-                  value={formData.valor_total}
-                  onChange={handleInputChange}
+                  valor={formData.valor_total}
+                  onChange={(valor) => alterarCampo('valor_total', valor)}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-750">Valor INSS</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <label className="block text-xs font-bold text-slate-750">Valor INSS (R$)</label>
+                <CampoMoeda
                   name="valor_inss"
-                  value={formData.valor_inss}
-                  onChange={handleInputChange}
+                  valor={formData.valor_inss}
+                  onChange={(valor) => alterarCampo('valor_inss', valor)}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold"
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-750">
-                  Valor ISS{pessoaFisicaForm ? ' (não descontado)' : ''}
+                  Valor ISS (R$){pessoaFisicaForm ? ' (não descontado)' : ''}
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoMoeda
                   name="valor_iss"
-                  value={formData.valor_iss}
-                  onChange={handleInputChange}
+                  valor={formData.valor_iss}
+                  onChange={(valor) => alterarCampo('valor_iss', valor)}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold"
                 />
                 {pessoaFisicaForm && (
@@ -1334,13 +1332,11 @@ function ModalLancamento({ aberto, comprovante, onFechar, onSalvo, mostrarToast 
                 )}
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-750">Valor Líquido</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <label className="block text-xs font-bold text-slate-750">Valor Líquido (R$)</label>
+                <CampoMoeda
                   name="valor_liquido"
-                  value={formData.valor_liquido}
-                  onChange={handleInputChange}
+                  valor={formData.valor_liquido}
+                  onChange={(valor) => alterarCampo('valor_liquido', valor)}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold font-bold text-primary-700 bg-primary-50/20"
                 />
                 <p className="text-[10px] text-slate-400 font-semibold">
@@ -1423,25 +1419,21 @@ function ModalLancamento({ aberto, comprovante, onFechar, onSalvo, mostrarToast 
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-755">Valor Pago *</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <label className="block text-xs font-bold text-slate-755">Valor Pago (R$) *</label>
+                <CampoMoeda
                   name="valor_pago"
-                  value={formData.valor_pago}
-                  onChange={handleInputChange}
+                  valor={formData.valor_pago}
+                  onChange={(valor) => alterarCampo('valor_pago', valor)}
                   className={`w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-bold text-primary-750${erroCampo('valor_pago')}`}
                 />
                 {msgErro('valor_pago')}
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-755">Valor Juros</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <label className="block text-xs font-bold text-slate-755">Valor Juros (R$)</label>
+                <CampoMoeda
                   name="valor_juros"
-                  value={formData.valor_juros}
-                  onChange={handleInputChange}
+                  valor={formData.valor_juros}
+                  onChange={(valor) => alterarCampo('valor_juros', valor)}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm font-semibold"
                 />
               </div>

@@ -539,6 +539,9 @@ def test_exportar_nota_fiscal_pf_nao_desconta_iss(comprovante_client, db_fake):
     cabecalhos = [celula.value for celula in ws[1]]
     coluna = cabecalhos.index("Outros/IBS/CBS") + 1
     assert ws.cell(row=2, column=coluna).value == 0
+    assert ws.cell(row=2, column=coluna).number_format == "[$R$-pt-BR] #,##0.00"
+    coluna_total = cabecalhos.index("Valor Total") + 1
+    assert ws.cell(row=2, column=coluna_total).number_format == "[$R$-pt-BR] #,##0.00"
 
 
 def test_importar_nota_fiscal_preserva_liquido_informado(comprovante_client, db_fake):

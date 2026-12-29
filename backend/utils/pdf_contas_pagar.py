@@ -1,4 +1,5 @@
 from utils.date_helpers import em_fuso_brasil
+from utils.moeda import formatar_moeda_br
 from utils.pdf_base import RelatorioBase, _novo_caminho_temp, _txt
 
 
@@ -7,14 +8,7 @@ class _RelatorioContasPagar(RelatorioBase):
 
 
 def _fmt_moeda(valor) -> str:
-    if valor is None or valor == "":
-        return "-"
-    try:
-        numero = float(valor)
-    except (TypeError, ValueError):
-        return str(valor)
-    texto = f"{numero:,.2f}"
-    return "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    return formatar_moeda_br(valor)
 
 
 def _fmt_data(valor) -> str:

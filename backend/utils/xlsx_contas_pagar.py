@@ -13,7 +13,7 @@ FILL_TOTAL = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="so
 FILL_TITULO = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
 BORDA = Border(*[Side(style="thin", color="CBD5E1")] * 4)
 FORMATOS = {
-    "moeda": "R$ #,##0.00",
+    "moeda": '[$R$-pt-BR] #,##0.00',
     "data": "DD/MM/YYYY",
     "datahora": "DD/MM/YYYY HH:MM",
     "inteiro": "0",

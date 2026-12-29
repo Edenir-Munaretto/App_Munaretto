@@ -235,6 +235,10 @@ def test_baixa_comprovante_idempotencia_edicao_e_estorno(contas_pagar_client, db
     assert "baixa" in acoes
     assert "edicao_baixa" in acoes
     assert "estorno_baixa" in acoes
+    detalhes_historico = "\n".join(h["detalhes"] or "" for h in historico)
+    assert "R$ 1.000,00" in detalhes_historico
+    assert "principal R$ 400,00" in detalhes_historico
+    assert "R$ 400.00" not in detalhes_historico
 
 
 def test_baixa_em_lote_valida_tudo_e_e_idempotente(contas_pagar_client, db_fake):

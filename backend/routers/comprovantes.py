@@ -18,6 +18,17 @@ router = APIRouter(dependencies=[Depends(require_permisao("comprovantes"))])
 logger = logging.getLogger(__name__)
 
 MAX_IMPORT_SIZE = 10 * 1024 * 1024  # 10 MB
+FORMATO_MOEDA_BR = "[$R$-pt-BR] #,##0.00"
+COLUNAS_MOEDA = {
+    "valor_total",
+    "base_calculo",
+    "valor_inss",
+    "valor_iss",
+    "valor_liquido",
+    "outros_ibs_cbs",
+    "valor_pago",
+    "valor_juros",
+}
 
 # Ordem e cabeçalho (amigável) das colunas do modelo de importação.
 CAMPOS_MODELO = [
@@ -398,6 +409,9 @@ def exportar_comprovantes(
                 valor = reg.get(campo)
             celula = ws.cell(row=i, column=col, value=valor)
             celula.border = borda
+            if campo in COLUNAS_MOEDA:
+                celula.number_format = FORMATO_MOEDA_BR
+                celula.alignment = Alignment(horizontal="right")
 
     ws.freeze_panes = "A2"
     for col, (_, rotulo) in enumerate(colunas, start=1):

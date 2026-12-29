@@ -99,7 +99,7 @@ describe('ModalManutencao', () => {
       },
     });
     expect(container.textContent).toContain('Editar Manutenção');
-    expect(container.querySelector('input[name="valor"]').value).toBe('1200');
+    expect(container.querySelector('input[name="valor"]').value).toMatch(/^R\$\s?1\.200,00$/);
     expect(container.querySelector('input[name="fornecedor"]').value).toBe('Pneu Centro');
 
     await act(async () => {

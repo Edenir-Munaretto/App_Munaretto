@@ -29,6 +29,7 @@ from utils.documentos_financeiros import (
     normalizar_tipo_documento,
     somente_digitos,
 )
+from utils.moeda import formatar_moeda_br
 from utils.paginacao import em_lotes, ler_paginado
 from utils.pdf_contas_pagar import gerar_pdf_relatorio
 from utils.relatorios_contas_pagar import ParametroRelatorioError, construir_relatorio
@@ -1739,8 +1740,8 @@ def criar_baixas_em_lote(
                 f"Baixa em lote ({chave_lote}): {tipo_documento} "
                 f"{titulo.get('numero_nf') or titulo.get('codigo')} · parcela "
                 f"{parcela.get('numero')}/{len(titulo.get('parcelas') or [])} — "
-                f"principal R$ {valores['valor_pago']:.2f}, juros R$ {valores['juros']:.2f}, "
-                f"multa R$ {valores['multa']:.2f}, desconto R$ {valores['desconto']:.2f}."
+                f"principal {formatar_moeda_br(valores['valor_pago'])}, juros {formatar_moeda_br(valores['juros'])}, "
+                f"multa {formatar_moeda_br(valores['multa'])}, desconto {formatar_moeda_br(valores['desconto'])}."
             )
             itens_rpc.append(
                 _montar_item_baixa(
@@ -1827,8 +1828,9 @@ def atualizar_baixa(
         _sincronizar_comprovante_baixa(db, titulo, parcela, baixa_atualizada, len(titulo.get("parcelas") or []))
         detalhes = (
             f"Baixa editada ({tipo_documento}): data {baixa.get('data_pagamento')} → {data_pagamento}; "
-            f"principal R$ {dados.arredondar(baixa.get('valor_pago'))} → R$ {valores['valor_pago']:.2f}; "
-            f"juros R$ {valores['juros']:.2f}; multa R$ {valores['multa']:.2f}; desconto R$ {valores['desconto']:.2f}."
+            f"principal {formatar_moeda_br(dados.arredondar(baixa.get('valor_pago')))} → "
+            f"{formatar_moeda_br(valores['valor_pago'])}; juros {formatar_moeda_br(valores['juros'])}; "
+            f"multa {formatar_moeda_br(valores['multa'])}; desconto {formatar_moeda_br(valores['desconto'])}."
         )
         _historiar(db, baixa.get("conta_id"), "edicao_baixa", detalhes, usuario.email)
         return _serializar_baixa(baixa_atualizada)
@@ -1896,9 +1898,11 @@ def estornar_baixa(
             db.table("comprovantes").delete().eq("id", comprovante_id).execute()
         db.table("contas_pagar_baixas").delete().eq("id", baixa_id).execute()
         detalhes = (
-            f"Baixa estornada: data {baixa.get('data_pagamento')}, principal R$ "
-            f"{dados.arredondar(baixa.get('valor_pago'))}, juros R$ {dados.arredondar(baixa.get('juros'))}, "
-            f"multa R$ {dados.arredondar(baixa.get('multa'))}, desconto R$ {dados.arredondar(baixa.get('desconto'))}."
+            f"Baixa estornada: data {baixa.get('data_pagamento')}, principal "
+            f"{formatar_moeda_br(dados.arredondar(baixa.get('valor_pago')))}, juros "
+            f"{formatar_moeda_br(dados.arredondar(baixa.get('juros')))}, multa "
+            f"{formatar_moeda_br(dados.arredondar(baixa.get('multa')))}, desconto "
+            f"{formatar_moeda_br(dados.arredondar(baixa.get('desconto')))}."
         )
         _historiar(db, baixa.get("conta_id"), "estorno_baixa", detalhes, usuario.email)
         return {"success": True, "message": "Baixa estornada com sucesso.", "baixa_id": baixa_id}
@@ -1950,7 +1954,7 @@ def criar_conta_pagar(
             titulo["id"],
             "criacao",
             f"Título criado: {tipo or 'Documento'} {campos.get('numero_nf') or titulo.get('codigo')} — "
-            f"{len(parcelas)} parcela(s), total R$ {valor_total:.2f}.",
+            f"{len(parcelas)} parcela(s), total {formatar_moeda_br(valor_total)}.",
             usuario.email,
         )
         return dados.carregar_titulo_por_id(db, titulo["id"])
@@ -2226,8 +2230,9 @@ def criar_baixa(
         detalhes = (
             f"Baixa registrada: {tipo_documento} {titulo.get('numero_nf') or titulo.get('codigo')} · "
             f"parcela {parcela.get('numero')}/{len(titulo.get('parcelas') or [])} — "
-            f"principal R$ {valores['valor_pago']:.2f}, "
-            f"juros R$ {valores['juros']:.2f}, multa R$ {valores['multa']:.2f}, desconto R$ {valores['desconto']:.2f}."
+            f"principal {formatar_moeda_br(valores['valor_pago'])}, "
+            f"juros {formatar_moeda_br(valores['juros'])}, multa {formatar_moeda_br(valores['multa'])}, "
+            f"desconto {formatar_moeda_br(valores['desconto'])}."
         )
         item = _montar_item_baixa(
             titulo,

@@ -22,6 +22,7 @@ import {
 import { API_URL, apiFetch, erroDaResposta } from '../api';
 import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
+import CampoMoeda from '../components/CampoMoeda';
 import ContasPagarRelatorios from '../components/ContasPagarRelatorios';
 import FornecedorAutocomplete from '../components/FornecedorAutocomplete';
 import ModalManutencao, { tipoManutencaoDaCategoria } from '../components/manutencao/ModalManutencao';
@@ -73,33 +74,6 @@ function paramsDeFiltros(filtros, extras = {}) {
     }
   });
   return params;
-}
-
-function CampoMoeda({ valor, onChange, className, placeholder = 'R$ 0,00', ...props }) {
-  const numero = Number(valor);
-  const texto = valor === '' || valor === null || valor === undefined || Number.isNaN(numero)
-    ? ''
-    : formatarMoeda(numero);
-  const aoAlterar = (e) => {
-    const digitos = String(e.target.value || '').replace(/\D/g, '').slice(0, 15);
-    if (!digitos) {
-      onChange('');
-      return;
-    }
-    onChange(Math.round(Number(digitos)) / 100);
-  };
-  return (
-    <input
-      {...props}
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      value={texto}
-      onChange={aoAlterar}
-      placeholder={placeholder}
-      className={className}
-    />
-  );
 }
 
 function BadgeStatusConta({ status, emAtraso }) {
@@ -729,45 +703,37 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
             </label>
             <label className="space-y-1.5 text-xs font-bold text-slate-600">
               Valor pago (principal) *
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.valor_pago}
-                onChange={(e) => alterar('valor_pago', e.target.value)}
+              <CampoMoeda
+                name="valor_pago"
+                valor={form.valor_pago}
+                onChange={(valor) => alterar('valor_pago', valor)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold"
               />
             </label>
             <label className="space-y-1.5 text-xs font-bold text-slate-600">
               Juros
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.juros}
-                onChange={(e) => alterar('juros', e.target.value)}
+              <CampoMoeda
+                name="juros"
+                valor={form.juros}
+                onChange={(valor) => alterar('juros', valor)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm"
               />
             </label>
             <label className="space-y-1.5 text-xs font-bold text-slate-600">
               Multa
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.multa}
-                onChange={(e) => alterar('multa', e.target.value)}
+              <CampoMoeda
+                name="multa"
+                valor={form.multa}
+                onChange={(valor) => alterar('multa', valor)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm"
               />
             </label>
             <label className="space-y-1.5 text-xs font-bold text-slate-600">
               Desconto
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.desconto}
-                onChange={(e) => alterar('desconto', e.target.value)}
+              <CampoMoeda
+                name="desconto"
+                valor={form.desconto}
+                onChange={(valor) => alterar('desconto', valor)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm"
               />
             </label>
@@ -1019,13 +985,11 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
                     <td className="p-2.5 font-semibold text-slate-700">{formatarMoeda(linha.parcela.saldo)}</td>
                     {['valor_pago', 'juros', 'multa', 'desconto'].map((campo) => (
                       <td key={campo} className="p-2.5">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={linha[campo]}
-                          onChange={(e) => alterarLinha(indice, campo, e.target.value)}
-                          className="w-24 px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold"
+                        <CampoMoeda
+                          name={`${campo}_${indice}`}
+                          valor={linha[campo]}
+                          onChange={(valor) => alterarLinha(indice, campo, valor)}
+                          className="w-28 px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold"
                         />
                       </td>
                     ))}
@@ -1630,8 +1594,8 @@ function ModalRecorrencia({ template, fornecedores, categorias = [], onFechar, o
           </label>
           <div className="grid grid-cols-2 gap-4">
             <label className="block space-y-1.5 text-xs font-bold text-slate-600">
-              Valor mensal
-              <input type="number" step="0.01" min="0" value={form.valor} onChange={(e) => alterar('valor', e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold" />
+              Valor mensal (R$)
+              <CampoMoeda name="valor" valor={form.valor} onChange={(valor) => alterar('valor', valor)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold" />
             </label>
             <label className="block space-y-1.5 text-xs font-bold text-slate-600">
               Dia de vencimento *

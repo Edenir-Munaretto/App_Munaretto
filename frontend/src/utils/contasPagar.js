@@ -1,3 +1,7 @@
+import { formatarMoeda } from './moeda';
+
+export { formatarMoeda };
+
 export const TIPOS_DOCUMENTO = [
   'Nota Fiscal',
   'Boleto',
@@ -18,10 +22,6 @@ export const FORMAS_PAGAMENTO = [
 ];
 
 export const STATUS_CONTAS = ['Em aberto', 'Aberto', 'Parcial', 'Vencido', 'Pago', 'Cancelado'];
-
-export function formatarMoeda(valor) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(valor) || 0);
-}
 
 export function formatarData(valor) {
   if (!valor) return '-';

@@ -185,7 +185,7 @@ describe('Integração Contas a Pagar x Manutenção', () => {
     expect(container.textContent).not.toContain('Tipo de serviço');
     expect(inputPorNome('fornecedor').value).toBe('Oficina X');
     expect(inputPorNome('data_servico').value).toBe('2026-12-01');
-    expect(inputPorNome('valor').value).toBe('450');
+    expect(inputPorNome('valor').value).toMatch(/^R\$\s?450,00$/);
     expect(container.querySelector('textarea[name="descricao"]').value).toBe('Troca de óleo');
     expect(container.querySelector('textarea[name="observacao"]').value).toBe('NF 123 · Título CP-2026-0055');
 
