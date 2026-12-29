@@ -60,11 +60,13 @@ afterEach(() => {
 
 describe('ModalManutencao', () => {
   it('cria manutenção no veículo fixo sem enviar vínculo de Contas a Pagar', async () => {
-    await montar({});
+    await montar({ tipoPadrao: 'Mecânica' });
     expect(container.textContent).toContain('Fiat Strada — ABC1234');
     expect(container.textContent).not.toContain('Selecione o veículo...');
+    expect(container.querySelector('input[name="tipo"]')).toBeNull();
+    expect(container.textContent).not.toContain('Tipo de serviço');
+    expect(container.textContent).toContain('Fornecedor');
 
-    await definirValor(container.querySelector('input[name="tipo"]'), 'Revisão');
     await definirValor(container.querySelector('input[name="data_servico"]'), '2026-12-10');
     await act(async () => {
       container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -77,7 +79,7 @@ describe('ModalManutencao', () => {
     expect(chamada).toBeTruthy();
     const corpo = JSON.parse(chamada[1].body);
     expect(corpo.veiculo_id).toBe(7);
-    expect(corpo.tipo).toBe('Revisão');
+    expect(corpo.tipo).toBe('Mecânica');
     expect(corpo.conta_pagar_id).toBeUndefined();
   });
 
@@ -98,7 +100,7 @@ describe('ModalManutencao', () => {
     });
     expect(container.textContent).toContain('Editar Manutenção');
     expect(container.querySelector('input[name="valor"]').value).toBe('1200');
-    expect(container.querySelector('input[name="oficina"]').value).toBe('Pneu Centro');
+    expect(container.querySelector('input[name="fornecedor"]').value).toBe('Pneu Centro');
 
     await act(async () => {
       container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -112,5 +114,6 @@ describe('ModalManutencao', () => {
     const corpo = JSON.parse(chamada[1].body);
     expect(corpo.conta_pagar_id).toBeUndefined();
     expect(corpo.tipo).toBe('Troca de pneus');
+    expect(corpo.oficina).toBe('Pneu Centro');
   });
 });

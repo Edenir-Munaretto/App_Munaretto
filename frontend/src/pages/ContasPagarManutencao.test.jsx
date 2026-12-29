@@ -181,14 +181,15 @@ describe('Integração Contas a Pagar x Manutenção', () => {
     await esperarTexto('Fiat Strada — ABC1234');
 
     expect(container.textContent).toContain('Registro informativo para controle da frota');
-    expect(inputPorNome('oficina').value).toBe('Oficina X');
+    expect(container.textContent).toContain('Fornecedor');
+    expect(container.textContent).not.toContain('Tipo de serviço');
+    expect(inputPorNome('fornecedor').value).toBe('Oficina X');
     expect(inputPorNome('data_servico').value).toBe('2026-12-01');
     expect(inputPorNome('valor').value).toBe('450');
     expect(inputPorNome('descricao').value).toBe('Troca de óleo');
     expect(container.querySelector('textarea[name="observacao"]').value).toBe('NF 123 · Título CP-2026-0055');
 
     // Sem escolher o veículo não envia.
-    await definirValor(inputPorNome('tipo'), 'Troca de óleo');
     await clicar(botaoPorTexto('Registrar Manutenção'));
     await esperarTexto('Selecione o veículo.');
     expect(
@@ -207,7 +208,7 @@ describe('Integração Contas a Pagar x Manutenção', () => {
     expect(corpo).toMatchObject({
       veiculo_id: 7,
       conta_pagar_id: 55,
-      tipo: 'Troca de óleo',
+      tipo: 'Mecânica',
       oficina: 'Oficina X',
       data_servico: '2026-12-01',
       valor: 450,

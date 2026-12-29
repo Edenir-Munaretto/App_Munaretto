@@ -291,6 +291,7 @@ describe('ContasPagar', () => {
     await montar();
     await clicar(botaoPorTexto('Novo título'));
     expect(container.textContent).not.toContain('Tipo do documento');
+    expect([...container.querySelectorAll('label')].some((label) => label.textContent.trim() === 'Descrição')).toBe(false);
 
     const inputFornecedor = inputPorNome('fornecedor_busca');
     expect(inputFornecedor).toBeTruthy();

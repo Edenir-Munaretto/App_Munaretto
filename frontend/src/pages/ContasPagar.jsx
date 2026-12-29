@@ -24,7 +24,7 @@ import ModalConfirmacao from '../components/ModalConfirmacao';
 import ErroCarregamento from '../components/ErroCarregamento';
 import ContasPagarRelatorios from '../components/ContasPagarRelatorios';
 import FornecedorAutocomplete from '../components/FornecedorAutocomplete';
-import ModalManutencao from '../components/manutencao/ModalManutencao';
+import ModalManutencao, { tipoManutencaoDaCategoria } from '../components/manutencao/ModalManutencao';
 import { baixarArquivoAutenticado } from '../utils/abrirPdf';
 import {
   FORMAS_PAGAMENTO,
@@ -381,16 +381,6 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
               />
             </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-600">Descrição</label>
-              <input
-                type="text"
-                value={form.descricao}
-                onChange={(e) => alterar('descricao', e.target.value)}
-                disabled={bloqueado}
-                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
-              />
-            </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-600">Categoria</label>
               <select
@@ -410,33 +400,31 @@ function ModalTitulo({ dados, fornecedores, categorias, onFechar, onSalvo, showT
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-600">Valor total *</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  name="valor_total"
-                  value={form.valor_total}
-                  onChange={(e) => alterar('valor_total', e.target.value)}
-                  disabled={bloqueado}
-                  className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold disabled:bg-slate-100"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-600">Desconto</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  name="desconto"
-                  value={form.desconto}
-                  onChange={(e) => alterar('desconto', e.target.value)}
-                  disabled={bloqueado}
-                  className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-600">Valor total *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="valor_total"
+                value={form.valor_total}
+                onChange={(e) => alterar('valor_total', e.target.value)}
+                disabled={bloqueado}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-bold disabled:bg-slate-100"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-600">Desconto</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="desconto"
+                value={form.desconto}
+                onChange={(e) => alterar('desconto', e.target.value)}
+                disabled={bloqueado}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
+              />
             </div>
           </div>
 
@@ -1759,6 +1747,7 @@ function ContasPagar({ contaInicialId, onContaInicialTratada, usuarioAtual }) {
     ].filter(Boolean).join(' · ');
     setManutencaoTitulo({
       titulo,
+      tipoPadrao: tipoManutencaoDaCategoria(titulo.categoria),
       valoresIniciais: {
         oficina: titulo.fornecedor_nome || '',
         data_servico: dataEmissao || hojeISO(),
@@ -2353,6 +2342,7 @@ function ContasPagar({ contaInicialId, onContaInicialTratada, usuarioAtual }) {
           veiculosCarregando={carregandoVeiculosManutencao}
           veiculosErro={erroVeiculosManutencao}
           valoresIniciais={manutencaoTitulo.valoresIniciais}
+          tipoPadrao={manutencaoTitulo.tipoPadrao}
           contaPagarId={manutencaoTitulo.titulo.id}
           onFechar={() => setManutencaoTitulo(null)}
           onSalvo={() => setManutencaoTitulo(null)}

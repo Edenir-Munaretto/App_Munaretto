@@ -894,7 +894,7 @@ function Manutencao() {
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10 text-center text-slate-400">
                   <Wrench className="mx-auto mb-3 text-slate-300" size={40} />
                   <p className="font-semibold mt-2">Nenhuma manutenção registrada.</p>
-                  <p className="text-xs mt-1">Registre o que foi feito no veículo, a data e a oficina.</p>
+                  <p className="text-xs mt-1">Registre o que foi feito no veículo, a data e o fornecedor.</p>
                 </div>
               ) : manutencoesFiltradas.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10 text-center text-slate-400">
@@ -910,7 +910,7 @@ function Manutencao() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-slate-900 text-sm">{m.tipo}</p>
-                          {m.categoria && (
+                          {m.categoria && rotuloCategoriaManutencao(m.categoria) !== m.tipo && (
                             <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold">
                               {rotuloCategoriaManutencao(m.categoria)}
                             </span>
@@ -1164,7 +1164,7 @@ function Manutencao() {
                 <th className="py-2 pr-2 w-8">Nº</th>
                 <th className="py-2 pr-2 w-24">Data</th>
                 <th className="py-2 pr-2">Tipo / Serviço</th>
-                <th className="py-2 pr-2">Oficina</th>
+                <th className="py-2 pr-2">Fornecedor</th>
                 <th className="py-2 pr-2 w-24 text-right">Valor</th>
                 <th className="py-2 w-20 text-right">Km</th>
               </tr>
@@ -1181,7 +1181,7 @@ function Manutencao() {
                     <td className="py-2">{formatDateBR(m.data_servico)}</td>
                     <td className="py-2">
                       <span className="font-bold">{m.tipo}</span>
-                      {m.categoria && (
+                      {m.categoria && rotuloCategoriaManutencao(m.categoria) !== m.tipo && (
                         <div className="text-xs text-slate-500">Categoria: {rotuloCategoriaManutencao(m.categoria)}</div>
                       )}
                       {m.descricao && <div className="text-xs text-slate-600 mt-0.5">{m.descricao}</div>}

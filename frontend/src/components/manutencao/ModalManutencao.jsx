@@ -1,20 +1,6 @@
 import React, { useState } from 'react';
 import { API_URL, apiFetch, erroDaResposta } from '../../api';
 
-export const TIPOS_MANUTENCAO = [
-  'Manutenção',
-  'Revisão',
-  'Troca de pneus',
-  'Troca de óleo',
-  'Alinhamento e balanceamento',
-  'Freios',
-  'Elétrica',
-  'Suspensão',
-  'Motor',
-  'Funilaria e pintura',
-  'Outro',
-];
-
 export const MANUTENCAO_INICIAL = {
   tipo: '',
   descricao: '',
@@ -25,12 +11,24 @@ export const MANUTENCAO_INICIAL = {
   observacao: '',
 };
 
+// Quando a manutenção nasce de um título de Contas a Pagar, o "tipo" exibido
+// no histórico é a própria categoria do título (não há campo redundante no card).
+export const TIPO_MANUTENCAO_POR_CATEGORIA = {
+  MECANICA: 'Mecânica',
+  COMBUSTIVEL: 'Combustível',
+  BORRACHARIA: 'Borracharia',
+};
+
+export function tipoManutencaoDaCategoria(categoria) {
+  return TIPO_MANUTENCAO_POR_CATEGORIA[categoria] || 'Manutenção';
+}
+
 const inputCls = 'w-full px-3 py-2.5 min-h-11 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-primary-500/20';
 
-function montarFormInicial(manutencao, valoresIniciais) {
+function montarFormInicial(manutencao, valoresIniciais, tipoPadrao) {
   if (manutencao?.id) {
     return {
-      tipo: manutencao.tipo || '',
+      tipo: manutencao.tipo || tipoPadrao || 'Manutenção',
       descricao: manutencao.descricao || '',
       data_servico: manutencao.data_servico || '',
       oficina: manutencao.oficina || '',
@@ -41,6 +39,7 @@ function montarFormInicial(manutencao, valoresIniciais) {
   }
   return {
     ...MANUTENCAO_INICIAL,
+    tipo: tipoPadrao || 'Manutenção',
     ...(valoresIniciais || {}),
   };
 }
@@ -53,13 +52,14 @@ export default function ModalManutencao({
   veiculosCarregando = false,
   veiculosErro = '',
   valoresIniciais = null,
+  tipoPadrao = 'Manutenção',
   contaPagarId = null,
   onFechar,
   onSalvo,
   showToast,
 }) {
   const editando = Boolean(manutencao?.id);
-  const [form, setForm] = useState(() => montarFormInicial(manutencao, valoresIniciais));
+  const [form, setForm] = useState(() => montarFormInicial(manutencao, valoresIniciais, tipoPadrao));
   const [veiculoId, setVeiculoId] = useState(() => (veiculoFixo?.id != null ? String(veiculoFixo.id) : ''));
   const [submitting, setSubmitting] = useState(false);
 
@@ -74,15 +74,15 @@ export default function ModalManutencao({
       showToast?.('Selecione o veículo.', 'error');
       return;
     }
-    if (!form.tipo.trim() || !form.data_servico) {
-      showToast?.('Tipo de serviço e data são obrigatórios.', 'error');
+    if (!form.data_servico) {
+      showToast?.('Informe a data do serviço.', 'error');
       return;
     }
     setSubmitting(true);
     try {
       const payload = {
         veiculo_id: Number(idVeiculo),
-        tipo: form.tipo.trim(),
+        tipo: (form.tipo || tipoPadrao || 'Manutenção').trim() || 'Manutenção',
         descricao: form.descricao || null,
         data_servico: form.data_servico,
         oficina: form.oficina || null,
@@ -175,38 +175,12 @@ export default function ModalManutencao({
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="col-span-1">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Tipo de serviço *</label>
-                <input
-                  type="text"
-                  list="sugestoes-manutencao"
-                  name="tipo"
-                  value={form.tipo}
-                  onChange={(e) => alterar('tipo', e.target.value)}
-                  placeholder="Ex.: Troca de pneus"
-                  className={inputCls}
-                />
-                <datalist id="sugestoes-manutencao">
-                  {TIPOS_MANUTENCAO.map((t) => <option key={t} value={t} />)}
-                </datalist>
-              </div>
-              <div className="col-span-1">
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">Data do serviço *</label>
                 <input
                   type="date"
                   name="data_servico"
                   value={form.data_servico}
                   onChange={(e) => alterar('data_servico', e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div className="col-span-1">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Oficina</label>
-                <input
-                  type="text"
-                  name="oficina"
-                  value={form.oficina}
-                  onChange={(e) => alterar('oficina', e.target.value)}
-                  placeholder="Nome da oficina"
                   className={inputCls}
                 />
               </div>
@@ -224,6 +198,17 @@ export default function ModalManutencao({
                 />
               </div>
               <div className="col-span-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Fornecedor</label>
+                <input
+                  type="text"
+                  name="fornecedor"
+                  value={form.oficina}
+                  onChange={(e) => alterar('oficina', e.target.value)}
+                  placeholder="Nome do fornecedor"
+                  className={inputCls}
+                />
+              </div>
+              <div className="col-span-1">
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">Km do odômetro</label>
                 <input
                   type="number"
@@ -235,7 +220,7 @@ export default function ModalManutencao({
                   className={inputCls}
                 />
               </div>
-              <div className="col-span-1">
+              <div className="col-span-1 md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">O que foi feito</label>
                 <input
                   type="text"
