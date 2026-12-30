@@ -80,7 +80,7 @@ def _payload_inspecao(**overrides):
         "atividade_id": 1,
         "modelo_id": 1,
         "obra_id": 7,
-        "funcionario_id": 10,
+        "funcionario_id": None,
         "equipe_id": 5,
         "local_inspecao": "Rua Comandante Caleffi, 55",
         "data_inspecao": "2026-11-26",
@@ -474,7 +474,9 @@ def _assinantes_todos_da_equipe():
     ]
 
 
-def test_tacografo_assina_somente_motorista_da_equipe(inspecoes_campo_client, db_fake):
+def test_modelo_com_assinatura_cargo_ignora_filtro_e_assina_toda_equipe(
+    inspecoes_campo_client, db_fake
+):
     import pymupdf
 
     _seed_base(db_fake)
@@ -490,10 +492,14 @@ def test_tacografo_assina_somente_motorista_da_equipe(inspecoes_campo_client, db
     )
     assert resp.status_code == 201, resp.text
     detalhe = resp.json()
-    assert detalhe["inspecao"]["assinatura_cargo"] == "motorista"
+    assert detalhe["inspecao"].get("assinatura_cargo") is None
     assert [
         (a["nome"], a["cargo"]) for a in detalhe["assinantes"]
-    ] == [("Carlos Motorista", "Motorista Muqueiro")]
+    ] == [
+        ("João Técnico", "Eletricista"),
+        ("Maria Técnica", "Engenheira de Segurança"),
+        ("Carlos Motorista", "Motorista Muqueiro"),
+    ]
 
     resp = inspecoes_campo_client.get(f"/api/inspecoes/{detalhe['inspecao']['id']}/pdf")
     assert resp.status_code == 200, resp.text
@@ -506,15 +512,17 @@ def test_tacografo_assina_somente_motorista_da_equipe(inspecoes_campo_client, db
         # de assinaturas a partir do título.
         secao_assinaturas = pagina[pagina.find("ASSINATURAS"):]
         assert "Carlos Motorista" in secao_assinaturas
-        assert "João Técnico" not in secao_assinaturas
-        assert "Maria Técnica" not in secao_assinaturas
+        assert "João Técnico" in secao_assinaturas
+        assert "Maria Técnica" in secao_assinaturas
         assert "TÉCNICO DE SEGURANÇA DO TRABALHO" in secao_assinaturas
         assert "RESPONSÁVEL EMPRESA" in secao_assinaturas
     finally:
         doc.close()
 
 
-def test_tacografo_sem_motorista_nao_assina_equipe_nem_usuario(inspecoes_campo_client, db_fake):
+def test_funcionario_selecionado_assina_somente_ele_mesmo_sem_motorista(
+    inspecoes_campo_client, db_fake
+):
     _seed_base(db_fake)
     _seed_modelo_tacografo(db_fake)
     resp = inspecoes_campo_client.post(
@@ -522,11 +530,14 @@ def test_tacografo_sem_motorista_nao_assina_equipe_nem_usuario(inspecoes_campo_c
         json=_payload_inspecao(
             modelo_id=3,
             funcionario_id=10,
+            equipe_id=None,
             assinantes=_assinantes_todos_da_equipe()[:2],
         ),
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["assinantes"] == []
+    assert [
+        (a["nome"], a["cargo"]) for a in resp.json()["assinantes"]
+    ] == [("João Técnico", "Eletricista")]
 
 
 def test_tacografo_inclui_funcionario_motorista_selecionado(inspecoes_campo_client, db_fake):
@@ -548,7 +559,7 @@ def test_tacografo_inclui_funcionario_motorista_selecionado(inspecoes_campo_clie
     ] == [("Carlos Motorista", "Motorista Muqueiro")]
 
 
-def test_tacografo_sincronizacao_filtra_assinantes_de_app_antigo(
+def test_sincronizacao_aplica_regra_da_equipe_mesmo_com_lista_antiga(
     inspecoes_campo_client, db_fake
 ):
     _seed_base(db_fake)
@@ -576,7 +587,7 @@ def test_tacografo_sincronizacao_filtra_assinantes_de_app_antigo(
     assert resultado["ok"] is True, resultado
     assert [
         a["nome"] for a in db_fake._dados["inspecao_assinantes"]
-    ] == ["Carlos Motorista"]
+    ] == ["João Técnico", "Maria Técnica", "Carlos Motorista"]
 
 
 def test_modelo_sem_filtro_continua_assinando_todos_da_equipe(inspecoes_campo_client, db_fake):
@@ -587,6 +598,62 @@ def test_modelo_sem_filtro_continua_assinando_todos_da_equipe(inspecoes_campo_cl
         "João Técnico",
         "Maria Técnica",
     ]
+
+
+def test_modelo_sem_filtro_com_funcionario_assina_somente_ele(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(funcionario_id=11, equipe_id=None, assinantes=[]),
+    )
+    assert resp.status_code == 201, resp.text
+    assert [
+        (a["nome"], a["cargo"]) for a in resp.json()["assinantes"]
+    ] == [("Maria Técnica", "Engenheira de Segurança")]
+
+
+def test_sem_funcionario_nem_equipe_usa_inspetor_como_assinante(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(funcionario_id=None, equipe_id=None, assinantes=[]),
+    )
+    assert resp.status_code == 201, resp.text
+    assert [a["nome"] for a in resp.json()["assinantes"]] == ["Técnico Campo"]
+
+
+def test_criacao_rejeita_funcionario_e_equipe_juntos(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/",
+        json=_payload_inspecao(funcionario_id=10, equipe_id=5),
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Selecione apenas funcionário ou equipe."
+    assert db_fake._dados["inspecoes"] == []
+
+
+def test_sincronizacao_rejeita_funcionario_e_equipe_juntos(inspecoes_campo_client, db_fake):
+    _seed_base(db_fake)
+    resp = inspecoes_campo_client.post(
+        "/api/inspecoes/sincronizar",
+        json={
+            "operacoes": [
+                {
+                    "id_local": "insp-ambos-1",
+                    "tipo": "criar_inspecao",
+                    "payload": _payload_inspecao(funcionario_id=10, equipe_id=5),
+                }
+            ],
+            "dispositivo": "tablet-1",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    resultado = resp.json()["resultados"][0]
+    assert resultado["ok"] is False
+    assert resultado["status"] == 400
+    assert resultado["erro"] == "Selecione apenas funcionário ou equipe."
+    assert db_fake._dados["inspecoes"] == []
 
 
 def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(

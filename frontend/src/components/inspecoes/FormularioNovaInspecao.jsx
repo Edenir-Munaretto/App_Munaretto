@@ -4,7 +4,7 @@ import {
   ClipboardList, ChevronDown,
 } from 'lucide-react';
 import {
-  hojeISO, ROTULOS_TIPO_RESPOSTA_CURTO, TIPO_RESPOSTA_PADRAO, cargoCorrespondeFiltro,
+  hojeISO, ROTULOS_TIPO_RESPOSTA_CURTO, TIPO_RESPOSTA_PADRAO,
 } from './comum';
 import ObraAutocomplete from './ObraAutocomplete';
 import SeletorTipoInspecao from './SeletorTipoInspecao';
@@ -29,29 +29,6 @@ function Campo({ rotulo, icone: Icone, children, className = '' }) {
 
 const CLASSE_INPUT =
   'w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100';
-
-// Modelos com `assinatura_cargo` (ex.: Disco de Tacógrafo = "motorista")
-// assinam somente quem tem o cargo correspondente na equipe/funcionário.
-// Sem filtro, mantém o comportamento padrão: todos os membros da equipe.
-function assinantesDoModelo(modelo, equipe, funcionario) {
-  const filtro = String(modelo?.assinatura_cargo || '').trim();
-  const membros = equipe?.membros || [];
-  if (!filtro) {
-    return membros.map((membro) => membro.funcionario_id).filter(Boolean);
-  }
-  const ids = [];
-  const adicionar = (id) => {
-    if (id === null || id === undefined) return;
-    if (!ids.includes(id)) ids.push(id);
-  };
-  for (const membro of membros) {
-    if (cargoCorrespondeFiltro(membro.cargo, filtro)) adicionar(membro.funcionario_id);
-  }
-  if (funcionario && cargoCorrespondeFiltro(funcionario.cargo, filtro)) {
-    adicionar(funcionario.id);
-  }
-  return ids;
-}
 
 export default function FormularioNovaInspecao({
   aberto,
@@ -92,7 +69,6 @@ export default function FormularioNovaInspecao({
   const [tipoServico, setTipoServico] = useState('');
   const [inspetor, setInspetor] = useState(usuarioAtual?.nome || '');
   const [observacoes, setObservacoes] = useState('');
-  const [assinantesIds, setAssinantesIds] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -115,7 +91,6 @@ export default function FormularioNovaInspecao({
     setTipoServico(primeiroModelo?.tipo_servico || '');
     setInspetor(usuarioAtual?.nome || '');
     setObservacoes('');
-    setAssinantesIds([]);
     setErro('');
     setMostrarSeletorModelo(false);
   }, [aberto, atividades, opcoes, usuarioAtual?.nome]);
@@ -149,24 +124,38 @@ export default function FormularioNovaInspecao({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modeloId]);
 
-  // Ao trocar o tipo de inspeção, reaplica a regra de assinantes do modelo
-  // (ex.: Disco de Tacógrafo assina somente o motorista da equipe).
-  useEffect(() => {
-    if (!aberto) return;
-    const modelo = (opcoes?.modelos || []).find((m) => String(m.id) === String(modeloId));
-    if (!modelo) return;
-    const equipe = equipes.find((e) => String(e.id) === String(equipeId)) || null;
-    const funcionario = funcionarios.find((f) => String(f.id) === String(funcionarioId)) || null;
-    setAssinantesIds(assinantesDoModelo(modelo, equipe, funcionario));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modeloId]);
+  // Regra única para todos os modelos: funcionário selecionado assina sozinho;
+  // equipe selecionada assina com todos os membros ativos; sem seleção, o
+  // backend usa o inspetor como fallback.
+  const assinantesSelecionados = useMemo(() => {
+    if (funcionarioId) {
+      const funcionario = funcionarios.find((f) => String(f.id) === String(funcionarioId));
+      if (!funcionario) return [];
+      return [{
+        funcionario_id: funcionario.id,
+        nome: funcionario.nome,
+        cargo: funcionario.cargo || null,
+      }];
+    }
+    if (equipeId) {
+      const equipe = equipes.find((e) => String(e.id) === String(equipeId));
+      const vistos = new Set();
+      const lista = [];
+      for (const membro of equipe?.membros || []) {
+        const id = membro?.funcionario_id;
+        if (id === null || id === undefined || vistos.has(id)) continue;
+        vistos.add(id);
+        lista.push({ funcionario_id: id, nome: membro.nome, cargo: membro.cargo || null });
+      }
+      return lista;
+    }
+    return [];
+  }, [funcionarioId, equipeId, funcionarios, equipes]);
 
   if (!aberto) return null;
 
   const modeloSelecionado = modelos.find((m) => String(m.id) === String(modeloId));
   const equipeSelecionada = equipes.find((e) => String(e.id) === String(equipeId));
-  const filtroAssinatura = String(modeloSelecionado?.assinatura_cargo || '').trim();
-  const assinantesSelecionados = funcionarios.filter((f) => assinantesIds.includes(f.id));
   const atividadeSelecionada = atividades.find((a) => String(a.id) === String(atividadeId));
   const formatoDoModelo = (modelo) => (
     ROTULOS_TIPO_RESPOSTA_CURTO[modelo?.tipo_resposta]
@@ -188,29 +177,16 @@ export default function FormularioNovaInspecao({
 
   const selecionarEquipe = (valor) => {
     setEquipeId(valor);
+    if (valor) setFuncionarioId('');
     const equipe = equipes.find((e) => String(e.id) === String(valor));
-    if (!equipe) {
-      setAssinantesIds([]);
-      return;
-    }
+    if (!equipe) return;
     const lider = (equipe.membros || []).find((m) => m.lider);
     if (lider?.nome) setEncarregado(lider.nome);
-    const funcionario = funcionarios.find((f) => String(f.id) === String(funcionarioId)) || null;
-    setAssinantesIds(assinantesDoModelo(modeloSelecionado, equipe, funcionario));
   };
 
   const selecionarFuncionario = (valor) => {
     setFuncionarioId(valor);
-    if (!filtroAssinatura) return;
-    const funcionario = funcionarios.find((f) => String(f.id) === String(valor)) || null;
-    setAssinantesIds(assinantesDoModelo(modeloSelecionado, equipeSelecionada || null, funcionario));
-  };
-
-  const alternarAssinante = (id) => {
-    if (filtroAssinatura) return;
-    setAssinantesIds((atual) =>
-      atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id],
-    );
+    if (valor) setEquipeId('');
   };
 
   const enviar = async (evento) => {
@@ -221,8 +197,7 @@ export default function FormularioNovaInspecao({
     if (!local.trim()) return setErro('Informe o local da inspeção.');
     if (!inspetor.trim()) return setErro('Informe o inspetor.');
     const funcionario = funcionarios.find((f) => String(f.id) === String(funcionarioId)) || null;
-    const assinantes = assinantesSelecionados
-      .map((f) => ({ funcionario_id: f.id, nome: f.nome, cargo: f.cargo || null }));
+    const assinantes = assinantesSelecionados;
     setEnviando(true);
     try {
       await onCriar({
@@ -367,7 +342,12 @@ export default function FormularioNovaInspecao({
           </Campo>
 
           <Campo rotulo="Funcionário (opcional)" icone={User}>
-            <select value={funcionarioId} onChange={(e) => selecionarFuncionario(e.target.value)} className={CLASSE_INPUT}>
+            <select
+              value={funcionarioId}
+              onChange={(e) => selecionarFuncionario(e.target.value)}
+              disabled={!!equipeId}
+              className={`${CLASSE_INPUT} disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
+            >
               <option value="">Sem funcionário específico</option>
               {funcionarios.map((funcionario) => (
                 <option key={funcionario.id} value={funcionario.id}>
@@ -375,6 +355,11 @@ export default function FormularioNovaInspecao({
                 </option>
               ))}
             </select>
+            {equipeId && (
+              <p className="mt-1 text-[10px] text-slate-400">
+                Indisponível enquanto uma equipe estiver selecionada.
+              </p>
+            )}
           </Campo>
 
           <Campo rotulo="Equipe inspecionada (opcional)" icone={Users}>
@@ -382,7 +367,8 @@ export default function FormularioNovaInspecao({
               <select
                 value={equipeId}
                 onChange={(e) => selecionarEquipe(e.target.value)}
-                className={CLASSE_INPUT}
+                disabled={!!funcionarioId}
+                className={`${CLASSE_INPUT} disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
               >
                 <option value="">Sem equipe específica</option>
                 {equipes.map((equipe) => (
@@ -395,6 +381,11 @@ export default function FormularioNovaInspecao({
                 {(equipeSelecionada?.membros || []).length} membro(s)
               </div>
             </div>
+            {funcionarioId && (
+              <p className="mt-1 text-[10px] text-slate-400">
+                Indisponível enquanto um funcionário estiver selecionado.
+              </p>
+            )}
           </Campo>
 
           <Campo rotulo="Encarregado" icone={User}>
@@ -425,50 +416,26 @@ export default function FormularioNovaInspecao({
             />
           </Campo>
 
-          {filtroAssinatura ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-              <p className="text-xs font-bold text-slate-600">
-                Assinante(s) do relatório ({assinantesSelecionados.length})
-              </p>
-              <p className="mt-1 text-[10px] text-slate-400">
-                Definido automaticamente pelo cargo que contém “{filtroAssinatura}” na equipe/funcionário selecionado.
-              </p>
-              <div className="mt-2 space-y-1">
-                {assinantesSelecionados.length ? assinantesSelecionados.map((funcionario) => (
-                  <p key={funcionario.id} className="text-xs text-slate-700">
-                    <span className="font-semibold">{funcionario.nome}</span>
-                    {funcionario.cargo && <span className="text-slate-400"> - {funcionario.cargo}</span>}
-                  </p>
-                )) : (
-                  <p className="text-xs text-slate-400">
-                    Nenhum membro com cargo “{filtroAssinatura}” na equipe/funcionário selecionado.
-                  </p>
-                )}
-              </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <p className="text-xs font-bold text-slate-600">
+              Assinante(s) do relatório ({assinantesSelecionados.length})
+            </p>
+            <p className="mt-1 text-[10px] text-slate-400">
+              Definido automaticamente: funcionário selecionado ou todos os membros da equipe.
+            </p>
+            <div className="mt-2 space-y-1">
+              {assinantesSelecionados.length ? assinantesSelecionados.map((pessoa) => (
+                <p key={pessoa.funcionario_id ?? pessoa.nome} className="text-xs text-slate-700">
+                  <span className="font-semibold">{pessoa.nome}</span>
+                  {pessoa.cargo && <span className="text-slate-400"> - {pessoa.cargo}</span>}
+                </p>
+              )) : (
+                <p className="text-xs text-slate-400">
+                  Selecione um funcionário ou uma equipe. Sem seleção, o inspetor constará como assinante.
+                </p>
+              )}
             </div>
-          ) : (
-            <details className="rounded-xl border border-slate-200 bg-slate-50">
-              <summary className="cursor-pointer px-3 py-2.5 text-xs font-bold text-slate-600 select-none">
-                Assinantes do relatório ({assinantesIds.length} selecionado(s))
-              </summary>
-              <div className="max-h-52 overflow-y-auto px-3 pb-3 space-y-1">
-                {funcionarios.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-2">Nenhum funcionário ativo cadastrado.</p>
-                ) : funcionarios.map((funcionario) => (
-                  <label key={funcionario.id} className="flex items-center gap-2 py-1.5 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={assinantesIds.includes(funcionario.id)}
-                      onChange={() => alternarAssinante(funcionario.id)}
-                      className="w-4 h-4 accent-primary-600"
-                    />
-                    <span className="font-semibold">{funcionario.nome}</span>
-                    {funcionario.cargo && <span className="text-slate-400">- {funcionario.cargo}</span>}
-                  </label>
-                ))}
-              </div>
-            </details>
-          )}
+          </div>
 
           {erro && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">

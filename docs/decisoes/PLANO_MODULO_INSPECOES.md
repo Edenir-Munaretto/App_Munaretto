@@ -18,14 +18,16 @@
   snapshot para a inspeção e exibido como última página do PDF. O modelo também
   pode apontar para uma **página pronta** (`orientacoes_pdf`), que é anexada
   exatamente como no modelo em papel (inclusive imagens); sem ela, vale o texto.
-- **Funcionário** e **Equipe inspecionada** são opcionais; **Veículo** e
-  **Setor** são texto livre. **Obra** é opcional (quando vinculada, entra na
-  contagem do Painel da Obra).
+- **Funcionário** e **Equipe inspecionada** são opcionais e mutuamente
+  exclusivos: preencher um limpa e desabilita o outro (o encarregado permanece).
+  **Veículo** e **Setor** são texto livre. **Obra** é opcional (quando vinculada,
+  entra na contagem do Painel da Obra).
 - **Inspetor** é pré-preenchido com o usuário logado; o gestor pode alterar.
-- **Assinaturas** usam funcionários do cadastro (a equipe selecionada
-  pré-seleciona os membros). Exceção: no modelo **“Inspeção de Segurança -
-  Disco de Tacógrafo”** (`assinatura_cargo = 'motorista'`) a tabela de pessoas
-  presentes assina somente o membro/funcionário cujo cargo contém “motorista”.
+- **Assinaturas** são automáticas para todos os modelos, sem filtro por cargo:
+  funcionário selecionado assina sozinho; equipe selecionada assina com todos os
+  membros ativos; sem seleção, vale a lista explícita (compatibilidade) ou o
+  inspetor como fallback. A coluna `assinatura_cargo` permanece no banco apenas
+  por compatibilidade e não é mais usada.
 - **PDF gerado no servidor** (`fpdf2`), com capa, tabela do checklist,
   observações gerais, fotos, assinaturas (Técnico de Segurança do Trabalho,
   Responsável Empresa e pessoas presentes) e, quando o modelo tiver,
@@ -38,10 +40,10 @@
 ## Banco (schema.sql)
 
 - `inspecao_atividades`, `inspecao_modelos` (`tipo_resposta`, `tipo_servico`,
-  `instrucoes`, `orientacoes_pdf`, `assinatura_cargo`), `inspecao_modelo_grupos`,
-  `inspecao_modelo_itens`;
+  `instrucoes`, `orientacoes_pdf`; `assinatura_cargo` legado),
+  `inspecao_modelo_grupos`, `inspecao_modelo_itens`;
 - `inspecoes` (snapshot de `tipo_resposta`/`tipo_servico`/`instrucoes`/
-  `orientacoes_pdf`/`assinatura_cargo`), `inspecao_itens`, `inspecao_respostas`
+  `orientacoes_pdf`; `assinatura_cargo` legado), `inspecao_itens`, `inspecao_respostas`
   (aceita C/NC/NA e Sim/Não/N/A), `inspecao_fotos`, `inspecao_assinantes`;
 - `inspecao_sync_ops` (idempotência por `dispositivo + id_local`).
 

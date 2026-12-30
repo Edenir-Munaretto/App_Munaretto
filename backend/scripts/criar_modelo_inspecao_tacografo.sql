@@ -3,13 +3,12 @@
 -- Idempotente: pode ser executado mais de uma vez sem erro.
 -- Aplicar no SQL Editor do Supabase ANTES do deploy do backend.
 --
--- 1) Adiciona as colunas `instrucoes`, `orientacoes_pdf` e `assinatura_cargo`
---    nos modelos e nas inspeções (snapshot).
+-- 1) Garante as colunas `instrucoes`, `orientacoes_pdf` e a coluna legada
+--    `assinatura_cargo` nos modelos e nas inspeções (snapshot).
 -- 2) Cria o modelo com o checklist Sim/Não/N/A e a página exata de orientações.
---    Se o modelo já existir, preenche `orientacoes_pdf` e `assinatura_cargo`
---    quando estiverem vazios.
--- 3) `assinatura_cargo = 'motorista'`: no PDF assina somente o membro da
---    equipe/funcionário cujo cargo contém "motorista".
+--    Se o modelo já existir, preenche `orientacoes_pdf` quando estiver vazio.
+-- 3) Os assinantes seguem a regra global (funcionário ou equipe), sem filtro
+--    por cargo; `assinatura_cargo` não é mais preenchida nem utilizada.
 
 ALTER TABLE IF EXISTS inspecao_modelos
     ADD COLUMN IF NOT EXISTS instrucoes TEXT;
@@ -49,16 +48,11 @@ BEGIN
            SET orientacoes_pdf = 'tacografo_disco'
          WHERE id = v_modelo_id
            AND (orientacoes_pdf IS NULL OR orientacoes_pdf = '');
-        -- No Disco de Tacógrafo assina somente o motorista (cargo com "motorista").
-        UPDATE inspecao_modelos
-           SET assinatura_cargo = 'motorista'
-         WHERE id = v_modelo_id
-           AND (assinatura_cargo IS NULL OR assinatura_cargo = '');
     END IF;
 
     IF v_atividade_id IS NOT NULL AND v_modelo_id IS NULL THEN
     INSERT INTO inspecao_modelos
-        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, orientacoes_pdf, assinatura_cargo, ativo)
+        (atividade_id, nome, descricao, tipo_resposta, tipo_servico, instrucoes, orientacoes_pdf, ativo)
     VALUES
         (v_atividade_id,
          'Inspeção de Segurança - Disco de Tacógrafo',
@@ -72,7 +66,6 @@ BEGIN
 - Manter com fita de impressão alimentada, no caso dos digitais.
 - O tacógrafo é um equipamento importante para o controle e a segurança da operação. Sua conservação e funcionamento adequado são responsabilidades que contribuem para a prevenção de acidentes e o cumprimento da legislação de trânsito.',
          'tacografo_disco',
-         'motorista',
          TRUE)
     RETURNING id INTO v_modelo_id;
 

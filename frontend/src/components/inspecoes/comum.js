@@ -47,23 +47,6 @@ export function respostasDoTipo(tipo) {
   return RESPOSTAS_POR_TIPO[tipo] || RESPOSTAS_POR_TIPO[TIPO_RESPOSTA_PADRAO];
 }
 
-// Compara cargos sem diferenciar maiúsculas/acentos (ex.: "Motorista Muqueiro"
-// corresponde ao filtro "motorista").
-export function normalizarTextoComparacao(valor) {
-  return String(valor || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
-export function cargoCorrespondeFiltro(cargo, filtro) {
-  const termo = normalizarTextoComparacao(filtro);
-  if (!termo) return false;
-  return normalizarTextoComparacao(cargo).includes(termo);
-}
-
 export const CORES_STATUS = {
   rascunho: 'bg-amber-50 text-amber-700 border-amber-200',
   concluida: 'bg-emerald-50 text-emerald-700 border-emerald-200',

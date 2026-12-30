@@ -14,7 +14,6 @@ Itens com `exige_foto` exigem ao menos uma foto (exceto quando N/A).
 
 import contextlib
 import logging
-import unicodedata
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -59,21 +58,6 @@ def normalizar_tipo_resposta(valor) -> str:
     """Retorna um formato de resposta válido (padrão: C/NC/N/A)."""
     tipo = str(valor or "").strip()
     return tipo if tipo in TIPOS_RESPOSTA else TIPO_RESPOSTA_PADRAO
-
-
-def normalizar_texto_comparacao(valor) -> str:
-    """Minúsculas, sem acentos e com espaços colapsados (comparação de cargos)."""
-    texto = unicodedata.normalize("NFKD", str(valor or ""))
-    sem_acentos = "".join(ch for ch in texto if not unicodedata.combining(ch))
-    return " ".join(sem_acentos.casefold().split())
-
-
-def cargo_corresponde(cargo, filtro) -> bool:
-    """True quando o cargo contém o termo do filtro (sem caixa/acentos)."""
-    termo = normalizar_texto_comparacao(filtro)
-    if not termo:
-        return False
-    return termo in normalizar_texto_comparacao(cargo)
 
 
 def respostas_do_tipo(tipo_resposta) -> tuple[str, ...]:
@@ -362,55 +346,46 @@ def _normalizar_assinantes(
     usuario: UsuarioAutenticado,
     *,
     funcionario: dict | None = None,
-    assinatura_cargo: str | None = None,
 ) -> list[dict]:
+    """Define os assinantes que aparecem no PDF.
+
+    Regra única para todos os modelos (independe de cargo):
+    - funcionário selecionado -> assina somente ele;
+    - equipe selecionada -> assinam todos os membros ativos da equipe;
+    - nenhum selecionado -> lista explícita (compatibilidade) ou inspetor.
+    """
     assinantes = dados.get("assinantes")
     if assinantes is not None and not isinstance(assinantes, list):
         raise HTTPException(status_code=400, detail="Assinantes inválidos.")
 
-    filtro_cargo = str(assinatura_cargo or "").strip()
-    if filtro_cargo:
-        # Modelos com filtro de cargo (ex.: Disco de Tacógrafo) aceitam como
-        # assinantes somente quem tem o cargo correspondente, seja membro da
-        # equipe, funcionário selecionado ou assinante informado pelo cliente.
-        candidatos: list[dict] = []
-        if equipe and equipe.get("membros"):
-            candidatos.extend(equipe["membros"])
-        if funcionario:
-            candidatos.append(
+    if funcionario:
+        nome = str(funcionario.get("funcionario_nome") or "").strip()
+        if nome:
+            return [
                 {
                     "funcionario_id": funcionario.get("funcionario_id"),
-                    "nome": funcionario.get("funcionario_nome"),
-                    "cargo": funcionario.get("funcionario_cargo"),
-                }
-            )
-        if assinantes:
-            candidatos.extend(a for a in assinantes if isinstance(a, dict))
-        resultado = []
-        vistos = set()
-        for candidato in candidatos:
-            nome = str(candidato.get("nome") or "").strip()
-            cargo = str(candidato.get("cargo") or "").strip()
-            if not nome or not cargo_corresponde(cargo, filtro_cargo):
-                continue
-            funcionario_id = candidato.get("funcionario_id")
-            chave = funcionario_id if funcionario_id is not None else nome.casefold()
-            if chave in vistos:
-                continue
-            vistos.add(chave)
-            resultado.append(
-                {
-                    "funcionario_id": funcionario_id,
                     "nome": nome[:255],
-                    "cargo": cargo or None,
-                    "ordem": len(resultado) + 1,
+                    "cargo": (str(funcionario.get("funcionario_cargo") or "").strip() or None),
+                    "ordem": 1,
                 }
-            )
-        return resultado
+            ]
+
+    if equipe and equipe.get("membros"):
+        return [
+            {
+                "funcionario_id": membro.get("funcionario_id"),
+                "nome": membro.get("nome"),
+                "cargo": membro.get("cargo"),
+                "ordem": indice,
+            }
+            for indice, membro in enumerate(equipe["membros"], start=1)
+        ]
 
     if assinantes is not None:
         resultado = []
         for indice, assinante in enumerate(assinantes, start=1):
+            if not isinstance(assinante, dict):
+                continue
             nome = str(assinante.get("nome") or "").strip()
             if not nome:
                 continue
@@ -424,16 +399,6 @@ def _normalizar_assinantes(
             )
         if resultado:
             return resultado
-    if equipe and equipe.get("membros"):
-        return [
-            {
-                "funcionario_id": membro.get("funcionario_id"),
-                "nome": membro.get("nome"),
-                "cargo": membro.get("cargo"),
-                "ordem": indice,
-            }
-            for indice, membro in enumerate(equipe["membros"], start=1)
-        ]
     if usuario.nome:
         return [
             {
@@ -478,6 +443,9 @@ def criar_inspecao(
     Retorna `{inspecao_id, codigo, itens}` onde `itens` mapeia
     classificação -> id do item no servidor.
     """
+    if dados.get("funcionario_id") not in (None, "") and dados.get("equipe_id") not in (None, ""):
+        raise HTTPException(status_code=400, detail="Selecione apenas funcionário ou equipe.")
+
     atividade_id = dados.get("atividade_id")
     atividade = (
         db.table("inspecao_atividades").select("*").eq("id", atividade_id).execute().data
@@ -533,7 +501,6 @@ def criar_inspecao(
         "tipo_servico": tipo_servico,
         "instrucoes": (str(modelo.get("instrucoes") or "").strip() or None),
         "orientacoes_pdf": (str(modelo.get("orientacoes_pdf") or "").strip() or None),
-        "assinatura_cargo": (str(modelo.get("assinatura_cargo") or "").strip()[:120] or None),
         "obra_id": obra.get("id") if obra else None,
         "usuario_id": usuario.id,
         "inspetor_usuario_id": usuario.id,
@@ -607,7 +574,6 @@ def criar_inspecao(
             equipe,
             usuario,
             funcionario=funcionario,
-            assinatura_cargo=linha["assinatura_cargo"],
         )
         if assinantes:
             db.table("inspecao_assinantes").insert(
