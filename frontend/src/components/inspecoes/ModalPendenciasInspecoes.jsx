@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, Trash2, AlertTriangle, Image as ImageIcon, ClipboardList } from 'lucide-react';
 
 export default function ModalPendenciasInspecoes({
@@ -9,9 +9,28 @@ export default function ModalPendenciasInspecoes({
   onSincronizar,
   onDescartar,
 }) {
+  const [confirmandoInspecaoId, setConfirmandoInspecaoId] = useState(null);
+
+  useEffect(() => {
+    if (!aberto) setConfirmandoInspecaoId(null);
+  }, [aberto]);
+
   if (!aberto) return null;
   const inspecoes = pendentes?.inspecoes || [];
   const fotos = pendentes?.fotos || [];
+
+  const pedirDescarteInspecao = (item) => {
+    if (item.id_servidor) {
+      onDescartar?.('inspecao', item.id_local);
+      return;
+    }
+    setConfirmandoInspecaoId(item.id_local);
+  };
+
+  const confirmarDescarteInspecao = (idLocal) => {
+    setConfirmandoInspecaoId(null);
+    onDescartar?.('inspecao', idLocal);
+  };
 
   return (
     <div className="fixed inset-0 z-[70] bg-slate-900/50 flex items-center justify-center p-3">
@@ -46,7 +65,7 @@ export default function ModalPendenciasInspecoes({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onDescartar?.('inspecao', item.id_local)}
+                  onClick={() => pedirDescarteInspecao(item)}
                   className="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0"
                   title="Descartar pendência"
                 >
@@ -57,6 +76,33 @@ export default function ModalPendenciasInspecoes({
                 <p className="mt-2 rounded-lg bg-rose-50 border border-rose-100 px-2 py-1.5 text-[10px] font-semibold text-rose-700 flex gap-1">
                   <AlertTriangle size={11} className="shrink-0 mt-0.5" /> {item.sync_erro}
                 </p>
+              )}
+              {confirmandoInspecaoId === item.id_local && (
+                <div
+                  role="alert"
+                  className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 space-y-2"
+                >
+                  <p className="text-[11px] font-semibold text-rose-800">
+                    Esta inspeção ainda não existe no servidor. Descartar apaga definitivamente o
+                    checklist e as fotos deste aparelho. Para não perder, cancele e sincronize primeiro.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmandoInspecaoId(null)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-600"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => confirmarDescarteInspecao(item.id_local)}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold"
+                    >
+                      Descartar mesmo assim
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           ))}
