@@ -139,15 +139,14 @@ render.yaml          Blueprint do backend (Docker) no Render
 
 - **Backend:** `pytest` dentro de `backend/` (~20 arquivos; cobrem auth, sync offline, checklist, PDFs, importação etc.). Lint/format: `ruff` (config em `backend/pyproject.toml`, linha 120) — rode nos arquivos alterados.
 - **Frontend:** `npm test` (vitest + jsdom) — `api`, `offline`, `sync`, componentes pontuais e o service worker. `npm run lint` (ESLint flat + hooks).
-- Não há CI configurado: rode os comandos manualmente antes de subir (ver [../CONTRIBUTING.md](../CONTRIBUTING.md)).
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) roda `pytest` no backend e `npm run lint`, `npm test` e `npm run build` no frontend em push/PR para `main`. O `ruff` ainda não é bloqueante no CI por causa da dívida antiga; rode-o nos arquivos alterados (ver [../CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## 12. Dívida técnica conhecida
 
 - **Arquivos grandes:** `backend/routers/os.py` (~2,8 mil linhas), `apoio_os.py` (~1,9 mil), `frontend/src/pages/OrdensServico.jsx` (~6,7 mil), `Sst.jsx` (~2,9 mil). Mudanças nesses arquivos pedem cuidado extra; o `DIAGRAMA_OS.md` ajuda no caso de O.S.
 - **Cobertura de UI baixa:** a lógica crítica tem testes, mas há poucos testes de componentes/páginas.
 - **Bundle único ~885 kB** (aviso do Vite): sem code splitting; avaliar `manualChunks`/lazy se crescer.
-- **Sem CI**: risco de lint/test esquecidos; documentado no CONTRIBUTING.
-- **Lint do backend com dívida antiga**: `ruff check .` acusa ~29 violações pré-existentes (linhas longas em `os.py`, imports não usados em testes) e 26 arquivos fora do `ruff format` — limpar por partes, sem misturar com correções.
+- **Lint do backend com dívida antiga**: `ruff check .` acusa ~29 violações pré-existentes (linhas longas em `os.py`, imports não usados em testes) e 26 arquivos fora do `ruff format` — limpar por partes, sem misturar com correções; depois disso, incluir `ruff` como bloqueante no CI.
 
 ## 13. Deploy
 

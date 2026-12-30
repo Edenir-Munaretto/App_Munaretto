@@ -50,7 +50,7 @@ npm test
 npm run build
 ```
 
-- Não há CI configurado: o PR só é aprovado com esses comandos passando.
+- O CI no GitHub Actions roda `pytest` no backend e `lint`/`test`/`build` no frontend; o PR só é aprovado com esses comandos passando.
 - Corrija avisos do lint em vez de silenciá-los; não use `--no-verify`.
 
 ## Adicionando um módulo/feature
