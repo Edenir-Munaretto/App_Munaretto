@@ -35,6 +35,7 @@ import {
   formatarData,
   formatarDataHora,
   formatarMoeda,
+  formaPagamentoParaTipoDocumento,
   hojeISO,
   novoIdempotencyKey,
   rotuloFormaPagamento,
@@ -630,6 +631,17 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
 
   const alterar = (campo, valor) => setForm((atual) => ({ ...atual, [campo]: valor }));
 
+  const alterarTipoDocumento = (tipo) => {
+    setForm((atual) => {
+      const formaSugerida = formaPagamentoParaTipoDocumento(tipo);
+      return {
+        ...atual,
+        tipo_documento: tipo,
+        ...(formaSugerida ? { forma_pagamento: formaSugerida } : {}),
+      };
+    });
+  };
+
   const salvar = async (e) => {
     e.preventDefault();
     if (previsao.erro) {
@@ -755,7 +767,7 @@ function ModalBaixa({ dados, onFechar, onSalvo, showToast }) {
               Tipo do documento *
               <select
                 value={form.tipo_documento}
-                onChange={(e) => alterar('tipo_documento', e.target.value)}
+                onChange={(e) => alterarTipoDocumento(e.target.value)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
               >
                 <option value="">Selecione...</option>
@@ -851,6 +863,17 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
     setLinhas((atuais) => atuais.map((linha, i) => (i === indice ? { ...linha, [campo]: valor } : linha)));
   };
 
+  const alterarTipoDocumento = (tipo) => {
+    setForm((atual) => {
+      const formaSugerida = formaPagamentoParaTipoDocumento(tipo);
+      return {
+        ...atual,
+        tipo_documento: tipo,
+        ...(formaSugerida ? { forma_pagamento: formaSugerida } : {}),
+      };
+    });
+  };
+
   const salvar = async (e) => {
     e.preventDefault();
     if (erro) {
@@ -938,7 +961,7 @@ function ModalBaixaMassa({ itens, onFechar, onSalvo, showToast }) {
               Tipo do documento *
               <select
                 value={form.tipo_documento}
-                onChange={(e) => setForm((atual) => ({ ...atual, tipo_documento: e.target.value }))}
+                onChange={(e) => alterarTipoDocumento(e.target.value)}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
               >
                 <option value="">Selecione...</option>

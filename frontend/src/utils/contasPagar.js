@@ -21,6 +21,17 @@ export const FORMAS_PAGAMENTO = [
   { value: 'cartao', label: 'Cartão' },
 ];
 
+// Tipos de documento que sugerem automaticamente a forma de pagamento.
+// Os demais tipos mantêm a forma escolhida pelo usuário.
+export const FORMA_PAGAMENTO_POR_TIPO_DOCUMENTO = {
+  Pix: 'pix',
+  Boleto: 'boleto',
+};
+
+export function formaPagamentoParaTipoDocumento(tipoDocumento) {
+  return FORMA_PAGAMENTO_POR_TIPO_DOCUMENTO[String(tipoDocumento || '').trim()] || null;
+}
+
 export const STATUS_CONTAS = ['Em aberto', 'Aberto', 'Parcial', 'Vencido', 'Pago', 'Cancelado'];
 
 export function formatarData(valor) {

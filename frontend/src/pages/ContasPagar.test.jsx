@@ -125,6 +125,12 @@ function selectTipoDocumento() {
   );
 }
 
+function selectFormaPagamento() {
+  return [...container.querySelectorAll('select')].find((select) =>
+    [...select.options].some((opcao) => opcao.value === 'dda'),
+  );
+}
+
 async function definirSelect(select, valor) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
   await act(async () => {
@@ -212,13 +218,29 @@ describe('ContasPagar', () => {
       apiFetchMock.mock.calls.some(([url, options]) => url.endsWith('/baixas') && options?.method === 'POST'),
     ).toBe(false);
 
+    // Tipo Pix/Boleto ajusta a forma de pagamento; os demais tipos não alteram.
+    const selectForma = selectFormaPagamento();
+    expect(selectForma).toBeTruthy();
+    expect(selectForma.value).toBe('pix');
+    await definirSelect(selectForma, 'ted');
     await definirSelect(selectTipo, 'Pix');
+    expect(selectFormaPagamento().value).toBe('pix');
+    await definirSelect(selectTipo, 'Boleto');
+    expect(selectFormaPagamento().value).toBe('boleto');
+    await definirSelect(selectFormaPagamento(), 'ted');
+    await definirSelect(selectTipo, 'Nota Fiscal');
+    expect(selectFormaPagamento().value).toBe('ted');
+
+    await definirSelect(selectTipo, 'Pix');
+    expect(selectFormaPagamento().value).toBe('pix');
     await clicar(botaoPorTexto('Confirmar baixa'));
     const chamada = apiFetchMock.mock.calls.find(
       ([url, options]) => url.endsWith('/contas-pagar/1/baixas') && options?.method === 'POST',
     );
     expect(chamada).toBeTruthy();
-    expect(JSON.parse(chamada[1].body).tipo_documento).toBe('Pix');
+    const corpo = JSON.parse(chamada[1].body);
+    expect(corpo.tipo_documento).toBe('Pix');
+    expect(corpo.forma_pagamento).toBe('pix');
   });
 
   it('exige tipo do documento na baixa em lote e envia o valor escolhido', async () => {
@@ -238,13 +260,23 @@ describe('ContasPagar', () => {
       apiFetchMock.mock.calls.some(([url, options]) => url.endsWith('/baixas/lote') && options?.method === 'POST'),
     ).toBe(false);
 
+    // Tipo Boleto ajusta a forma de pagamento; outro tipo não altera.
+    const selectForma = selectFormaPagamento();
+    expect(selectForma).toBeTruthy();
+    await definirSelect(selectForma, 'ted');
+    await definirSelect(selectTipo, 'Nota Fiscal');
+    expect(selectFormaPagamento().value).toBe('ted');
     await definirSelect(selectTipo, 'Boleto');
+    expect(selectFormaPagamento().value).toBe('boleto');
+
     await clicar(botaoPorTexto('Confirmar baixa de 1'));
     const chamada = apiFetchMock.mock.calls.find(
       ([url, options]) => url.endsWith('/contas-pagar/baixas/lote') && options?.method === 'POST',
     );
     expect(chamada).toBeTruthy();
-    expect(JSON.parse(chamada[1].body).tipo_documento).toBe('Boleto');
+    const corpo = JSON.parse(chamada[1].body);
+    expect(corpo.tipo_documento).toBe('Boleto');
+    expect(corpo.forma_pagamento).toBe('boleto');
   });
 
   it('abre a central de relatórios na aba Relatórios', async () => {

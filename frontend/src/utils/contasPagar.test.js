@@ -4,6 +4,7 @@ import {
   dividirParcelas,
   formatarData,
   formatarMoeda,
+  formaPagamentoParaTipoDocumento,
   rotuloFormaPagamento,
   somarMesesISO,
   somarParcelas,
@@ -56,5 +57,13 @@ describe('contasPagar utils', () => {
     expect(rotuloFormaPagamento('pix')).toBe('Pix');
     expect(rotuloFormaPagamento('cartao')).toBe('Cartão');
     expect(rotuloFormaPagamento('')).toBe('-');
+  });
+
+  it('sugere forma de pagamento apenas para Pix e Boleto', () => {
+    expect(formaPagamentoParaTipoDocumento('Pix')).toBe('pix');
+    expect(formaPagamentoParaTipoDocumento('Boleto')).toBe('boleto');
+    expect(formaPagamentoParaTipoDocumento('Nota Fiscal')).toBeNull();
+    expect(formaPagamentoParaTipoDocumento('Diversas')).toBeNull();
+    expect(formaPagamentoParaTipoDocumento('')).toBeNull();
   });
 });
