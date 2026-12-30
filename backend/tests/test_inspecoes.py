@@ -633,16 +633,93 @@ def test_criacao_rejeita_funcionario_e_equipe_juntos(inspecoes_campo_client, db_
     assert db_fake._dados["inspecoes"] == []
 
 
-def test_sincronizacao_rejeita_funcionario_e_equipe_juntos(inspecoes_campo_client, db_fake):
+def test_sincronizacao_aceita_legado_com_funcionario_e_equipe_juntos(
+    inspecoes_campo_client, db_fake
+):
+    _seed_base(db_fake)
+    payload = _payload_inspecao(
+        funcionario_id=10,
+        equipe_id=5,
+        assinantes=_assinantes_todos_da_equipe()[:2],
+    )
+    # Simula o erro 400 já gravado em inspecao_sync_ops pela tentativa anterior.
+    db_fake._dados["inspecao_sync_ops"].append(
+        {
+            "id": 1,
+            "dispositivo": "tablet-1",
+            "id_local": "insp-ambos-1",
+            "inspecao_id": None,
+            "tipo": "criar_inspecao",
+            "criado_em": "2026-12-30T10:00:00+00:00",
+            "payload": payload,
+            "status": "erro",
+            "resposta": {
+                "ok": False,
+                "status": 400,
+                "erro": "Selecione apenas funcionário ou equipe.",
+            },
+            "erro": "Selecione apenas funcionário ou equipe.",
+            "usuario_id": 96,
+        }
+    )
+    operacao = {
+        "operacoes": [
+            {
+                "id_local": "insp-ambos-1",
+                "tipo": "criar_inspecao",
+                "criado_em": "2026-12-30T10:00:00+00:00",
+                "payload": payload,
+            }
+        ],
+        "dispositivo": "tablet-1",
+    }
+    resp = inspecoes_campo_client.post("/api/inspecoes/sincronizar", json=operacao)
+    assert resp.status_code == 200, resp.text
+    resultado = resp.json()["resultados"][0]
+    assert resultado["ok"] is True, resultado
+
+    inspecoes = db_fake._dados["inspecoes"]
+    assert len(inspecoes) == 1
+    criada = inspecoes[0]
+    assert criada["funcionario_id"] == 10
+    assert criada["funcionario_nome"] == "João Técnico"
+    assert criada["equipe_id"] == 5
+    assert criada["equipe_nome"] == "Equipe A"
+    # Preserva a lista de assinantes que já estava salva no aparelho.
+    assert [a["nome"] for a in db_fake._dados["inspecao_assinantes"]] == [
+        "João Técnico",
+        "Maria Técnica",
+    ]
+    # O erro antigo da mesma operação é sobrescrito pelo sucesso.
+    assert len(db_fake._dados["inspecao_sync_ops"]) == 1
+    assert db_fake._dados["inspecao_sync_ops"][0]["status"] == "ok"
+
+    # Reenvio continua idempotente e não duplica a inspeção.
+    resp = inspecoes_campo_client.post("/api/inspecoes/sincronizar", json=operacao)
+    assert resp.status_code == 200, resp.text
+    repetido = resp.json()["resultados"][0]
+    assert repetido["ok"] is True
+    assert repetido["duplicada"] is True
+    assert repetido["inspecao_id"] == resultado["inspecao_id"]
+    assert len(db_fake._dados["inspecoes"]) == 1
+
+
+def test_sincronizacao_legado_com_ambos_sem_assinantes_usa_funcionario(
+    inspecoes_campo_client, db_fake
+):
     _seed_base(db_fake)
     resp = inspecoes_campo_client.post(
         "/api/inspecoes/sincronizar",
         json={
             "operacoes": [
                 {
-                    "id_local": "insp-ambos-1",
+                    "id_local": "insp-ambos-2",
                     "tipo": "criar_inspecao",
-                    "payload": _payload_inspecao(funcionario_id=10, equipe_id=5),
+                    "payload": _payload_inspecao(
+                        funcionario_id=10,
+                        equipe_id=5,
+                        assinantes=[],
+                    ),
                 }
             ],
             "dispositivo": "tablet-1",
@@ -650,10 +727,11 @@ def test_sincronizacao_rejeita_funcionario_e_equipe_juntos(inspecoes_campo_clien
     )
     assert resp.status_code == 200, resp.text
     resultado = resp.json()["resultados"][0]
-    assert resultado["ok"] is False
-    assert resultado["status"] == 400
-    assert resultado["erro"] == "Selecione apenas funcionário ou equipe."
-    assert db_fake._dados["inspecoes"] == []
+    assert resultado["ok"] is True, resultado
+    assert len(db_fake._dados["inspecoes"]) == 1
+    assert db_fake._dados["inspecoes"][0]["funcionario_id"] == 10
+    assert db_fake._dados["inspecoes"][0]["equipe_id"] == 5
+    assert [a["nome"] for a in db_fake._dados["inspecao_assinantes"]] == ["João Técnico"]
 
 
 def test_modelo_sim_nao_na_aceita_respostas_e_pdf_com_colunas_corretas(

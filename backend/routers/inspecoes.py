@@ -981,6 +981,7 @@ def sincronizar(
                     dados.model_dump(),
                     origem_dispositivo=dispositivo,
                     origem_id_local=op.id_local,
+                    permitir_legado=True,
                 )
                 resposta = {
                     "inspecao_id": criada["inspecao_id"],

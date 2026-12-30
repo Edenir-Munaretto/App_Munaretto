@@ -20,14 +20,18 @@
   exatamente como no modelo em papel (inclusive imagens); sem ela, vale o texto.
 - **Funcionário** e **Equipe inspecionada** são opcionais e mutuamente
   exclusivos: preencher um limpa e desabilita o outro (o encarregado permanece).
-  **Veículo** e **Setor** são texto livre. **Obra** é opcional (quando vinculada,
-  entra na contagem do Painel da Obra).
+  Exceção de compatibilidade: a sincronização aceita registros legados criados
+  antes da regra com os dois vínculos preenchidos, preservando ambos para não
+  perder inspeções em andamento. **Veículo** e **Setor** são texto livre.
+  **Obra** é opcional (quando vinculada, entra na contagem do Painel da Obra).
 - **Inspetor** é pré-preenchido com o usuário logado; o gestor pode alterar.
 - **Assinaturas** são automáticas para todos os modelos, sem filtro por cargo:
   funcionário selecionado assina sozinho; equipe selecionada assina com todos os
   membros ativos; sem seleção, vale a lista explícita (compatibilidade) ou o
-  inspetor como fallback. A coluna `assinatura_cargo` permanece no banco apenas
-  por compatibilidade e não é mais usada.
+  inspetor como fallback. Nos registros legados sincronizados com funcionário e
+  equipe juntos, a lista explícita salva no aparelho é preservada (se vazia,
+  aplica-se a regra padrão). A coluna `assinatura_cargo` permanece no banco
+  apenas por compatibilidade e não é mais usada.
 - **PDF gerado no servidor** (`fpdf2`), com capa, tabela do checklist,
   observações gerais, fotos, assinaturas (Técnico de Segurança do Trabalho,
   Responsável Empresa e pessoas presentes) e, quando o modelo tiver,

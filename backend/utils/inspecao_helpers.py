@@ -340,12 +340,34 @@ def _normalizar_itens(
     return normalizados
 
 
+def _lista_assinantes_explicita(assinantes: list | None) -> list[dict]:
+    if not isinstance(assinantes, list):
+        return []
+    resultado = []
+    for indice, assinante in enumerate(assinantes, start=1):
+        if not isinstance(assinante, dict):
+            continue
+        nome = str(assinante.get("nome") or "").strip()
+        if not nome:
+            continue
+        resultado.append(
+            {
+                "funcionario_id": assinante.get("funcionario_id"),
+                "nome": nome[:255],
+                "cargo": (str(assinante.get("cargo") or "").strip() or None),
+                "ordem": int(assinante.get("ordem") or indice),
+            }
+        )
+    return resultado
+
+
 def _normalizar_assinantes(
     dados: dict,
     equipe: dict | None,
     usuario: UsuarioAutenticado,
     *,
     funcionario: dict | None = None,
+    legado_ambos: bool = False,
 ) -> list[dict]:
     """Define os assinantes que aparecem no PDF.
 
@@ -353,10 +375,19 @@ def _normalizar_assinantes(
     - funcionário selecionado -> assina somente ele;
     - equipe selecionada -> assinam todos os membros ativos da equipe;
     - nenhum selecionado -> lista explícita (compatibilidade) ou inspetor.
+
+    Em registros legados sincronizados com funcionário e equipe preenchidos,
+    preserva a lista explícita salva no aparelho (o que o técnico tinha
+    selecionado); se ela estiver vazia, cai na regra acima.
     """
     assinantes = dados.get("assinantes")
     if assinantes is not None and not isinstance(assinantes, list):
         raise HTTPException(status_code=400, detail="Assinantes inválidos.")
+
+    if legado_ambos:
+        explicitos = _lista_assinantes_explicita(assinantes)
+        if explicitos:
+            return explicitos
 
     if funcionario:
         nome = str(funcionario.get("funcionario_nome") or "").strip()
@@ -382,21 +413,7 @@ def _normalizar_assinantes(
         ]
 
     if assinantes is not None:
-        resultado = []
-        for indice, assinante in enumerate(assinantes, start=1):
-            if not isinstance(assinante, dict):
-                continue
-            nome = str(assinante.get("nome") or "").strip()
-            if not nome:
-                continue
-            resultado.append(
-                {
-                    "funcionario_id": assinante.get("funcionario_id"),
-                    "nome": nome[:255],
-                    "cargo": (str(assinante.get("cargo") or "").strip() or None),
-                    "ordem": int(assinante.get("ordem") or indice),
-                }
-            )
+        resultado = _lista_assinantes_explicita(assinantes)
         if resultado:
             return resultado
     if usuario.nome:
@@ -437,13 +454,20 @@ def criar_inspecao(
     *,
     origem_dispositivo: str | None = None,
     origem_id_local: str | None = None,
+    permitir_legado: bool = False,
 ) -> dict:
     """Cria a inspeção (rascunho) + snapshot + respostas + assinantes.
 
     Retorna `{inspecao_id, codigo, itens}` onde `itens` mapeia
     classificação -> id do item no servidor.
+
+    ``permitir_legado`` aceita payloads antigos de sincronização que tenham
+    funcionário e equipe preenchidos ao mesmo tempo, preservando os dois
+    vínculos para não perder inspeções criadas antes da regra de exclusividade.
     """
-    if dados.get("funcionario_id") not in (None, "") and dados.get("equipe_id") not in (None, ""):
+    tem_funcionario = dados.get("funcionario_id") not in (None, "")
+    tem_equipe = dados.get("equipe_id") not in (None, "")
+    if tem_funcionario and tem_equipe and not permitir_legado:
         raise HTTPException(status_code=400, detail="Selecione apenas funcionário ou equipe.")
 
     atividade_id = dados.get("atividade_id")
@@ -574,6 +598,7 @@ def criar_inspecao(
             equipe,
             usuario,
             funcionario=funcionario,
+            legado_ambos=permitir_legado and tem_funcionario and tem_equipe,
         )
         if assinantes:
             db.table("inspecao_assinantes").insert(
