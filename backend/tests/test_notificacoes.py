@@ -6,6 +6,7 @@ isolamento por destinatário.
 """
 
 import hashlib
+from datetime import datetime, timedelta
 
 EMAIL = "usuario@munaretto.com"
 SENHA = "senhaForte123"
@@ -212,6 +213,15 @@ def _token_header_manut(client):
     return {"Authorization": f"Bearer {_login_manut(client)}"}
 
 
+def _datas_documentos_relativas_hoje():
+    hoje = datetime.now().date()
+    return {
+        "validade_proximo": (hoje + timedelta(days=10)).isoformat(),
+        "validade_vencido": (hoje - timedelta(days=10)).isoformat(),
+        "validade_longe": (hoje + timedelta(days=120)).isoformat(),
+    }
+
+
 def _sembrar_documentos(db_fake, validade_proximo, validade_vencido, validade_longe, sem_validade=False):
     db_fake._dados["veiculos"] = [
         {"id": 1, "modelo": "Fiat Strada", "placa": "ABC1234", "ativo": True},
@@ -258,7 +268,7 @@ def _sembrar_documentos(db_fake, validade_proximo, validade_vencido, validade_lo
             "tamanho_bytes": 10,
             "mime_type": "application/pdf",
             "bucket_key": "k4",
-            "data_validade": None if sem_validade else "2026-09-01",
+            "data_validade": None if sem_validade else validade_longe,
             "observacao": None,
         },
     ]
@@ -270,9 +280,7 @@ def test_gera_lembretes_documentos_manutencao(client, db_fake):
     _injetar_usuario_manutencao(db_fake)
     _sembrar_documentos(
         db_fake,
-        validade_proximo="2026-09-10",
-        validade_vencido="2026-01-05",
-        validade_longe="2030-01-01",
+        **_datas_documentos_relativas_hoje(),
         sem_validade=True,
     )
     resp = client.get("/api/notificacoes/", headers=_token_header_manut(client))
@@ -295,9 +303,7 @@ def test_lembretes_documentos_sao_idempotentes(client, db_fake):
     _injetar_usuario_manutencao(db_fake)
     _sembrar_documentos(
         db_fake,
-        validade_proximo="2026-09-10",
-        validade_vencido="2026-01-05",
-        validade_longe="2030-01-01",
+        **_datas_documentos_relativas_hoje(),
         sem_validade=True,
     )
     client.get("/api/notificacoes/", headers=_token_header_manut(client))
@@ -312,9 +318,7 @@ def test_nao_gera_lembretes_sem_permissao(client, db_fake):
     _injetar_usuario(db_fake)  # permissoes = ["ferias"]
     _sembrar_documentos(
         db_fake,
-        validade_proximo="2026-09-10",
-        validade_vencido="2026-01-05",
-        validade_longe="2030-01-01",
+        **_datas_documentos_relativas_hoje(),
         sem_validade=True,
     )
     resp = client.get("/api/notificacoes/", headers=_token_header(client))
